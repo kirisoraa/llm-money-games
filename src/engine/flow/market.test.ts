@@ -328,6 +328,49 @@ describe("the briefcase award", () => {
     expect(textOf(adaptations[0])).toContain("seeded random draw");
   });
 
+  it("names only the money-tied seats as tied on banked money when money is a subset of the medal tie", () => {
+    // Seats 1, 2 and 3 tie on medals. Seats 2 and 3 tie on the highest banked money, so seat 1 is out.
+    const state = withBalances(withMedals(inMarket(), [1, 1, 1, 0, 0]), [5000, 8000, 8000, 0, 0]);
+    const closed = closeWindow(state);
+    const award = closed.games.briefcaseAward;
+    expect(award).toMatchObject({
+      medals: [1, 1, 1, 0, 0],
+      tiedOnMedals: [0, 1, 2],
+      tiedOnMoney: [1, 2],
+      usedDraw: true,
+    });
+    expect([1, 2]).toContain(award?.holder);
+    const adaptations = gmEntries(closed, "market", "adaptation");
+    expect(adaptations).toHaveLength(1);
+    expect(adaptations[0]?.audience).toEqual({ kind: "public" });
+    const text = textOf(adaptations[0]);
+    expect(text).toBe(
+      "Adaptation: Seat 1, Seat 2 and Seat 3 tied on medals. Seat 2 and Seat 3 tied on banked money, so a seeded random draw between them decided the holder of the briefcase.",
+    );
+    expect(text).not.toContain("Seat 1 and");
+    expect(text).not.toContain("$");
+  });
+
+  it("says the holder had the most banked money among the medal-tied seats when money decides alone", () => {
+    // Seats 1, 2 and 3 tie on medals. Seat 2 has the most banked money of them, so money decides.
+    const state = withBalances(withMedals(inMarket(), [1, 1, 1, 0, 0]), [5000, 9000, 8000, 0, 0]);
+    const closed = closeWindow(state);
+    expect(closed.games.briefcaseAward).toMatchObject({
+      holder: 1,
+      tiedOnMedals: [0, 1, 2],
+      tiedOnMoney: [],
+      usedDraw: false,
+    });
+    const adaptations = gmEntries(closed, "market", "adaptation");
+    expect(adaptations).toHaveLength(1);
+    const text = textOf(adaptations[0]);
+    expect(text).toBe(
+      "Adaptation: Seat 1, Seat 2 and Seat 3 tied on medals, and Seat 2 had the most banked money among them, so Seat 2 holds the briefcase.",
+    );
+    expect(text).not.toContain("random draw");
+    expect(text).not.toContain("$");
+  });
+
   it("awards the briefcase on the medals held when the window closes, after medal gifts", () => {
     const state = withBalances(withMedals(inMarket(), [2, 1, 0, 0, 0]), [0, 0, 0, 0, 0]);
     const moved = must(state, 0, { medalGifts: [{ to: 1, count: 1 }] });

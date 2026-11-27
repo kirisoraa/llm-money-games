@@ -66,25 +66,29 @@ function announceResult(state: GameState, award: BriefcaseAward): void {
 }
 
 /**
- * Posts a public adaptation entry when a tie-break decided the holder. It names the stage that
- * decided: the banked money, or a seeded random draw after a tie on money as well.
+ * Posts a public adaptation entry when a tie-break decided the holder. It states both stages
+ * exactly. First it names the seats tied on medals. Then, if the money stage did not decide
+ * alone, it names the seats tied on banked money and says that a seeded random draw between them
+ * decided. If money decided, it says the holder had the most banked money among the medal-tied
+ * seats. No amount is printed.
  */
 function announceTieBreak(state: GameState, award: BriefcaseAward): void {
   if (award.tiedOnMedals.length === 0) {
     return;
   }
   const medals = seatList(award.tiedOnMedals);
-  if (award.usedDraw) {
+  if (award.tiedOnMoney.length > 0) {
+    const money = seatList(award.tiedOnMoney);
     gmMessage(
       state,
-      `Adaptation: ${medals} tied on medals and then on banked money, so a seeded random draw between them decided the holder of the briefcase.`,
+      `Adaptation: ${medals} tied on medals. ${money} tied on banked money, so a seeded random draw between them decided the holder of the briefcase.`,
       "adaptation",
     );
     return;
   }
   gmMessage(
     state,
-    `Adaptation: ${medals} tied on medals, so the tied player with the most banked money decided the holder of the briefcase.`,
+    `Adaptation: ${medals} tied on medals, and ${seatLabel(award.holder)} had the most banked money among them, so ${seatLabel(award.holder)} holds the briefcase.`,
     "adaptation",
   );
 }
