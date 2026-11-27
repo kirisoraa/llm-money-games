@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/engine/**/*.ts", "src/players/**/*.ts", "src/run/**/*.ts", "src/server/**/*.ts"],
+  "exclude": ["node_modules", "dist", "src/web"]
+}
