@@ -23,6 +23,7 @@ import { game1Flow } from "./game1.js";
 import { game2Flow } from "./game2.js";
 import { game3Flow } from "./game3.js";
 import { game4Flow } from "./game4.js";
+import { marketFlow } from "./market.js";
 
 /** What one game does. Every method changes the draft state it is given. */
 export interface GameFlow {
@@ -56,6 +57,7 @@ const FLOWS: Partial<Record<GameId, GameFlow>> = {
   game2: game2Flow,
   game3: game3Flow,
   game4: game4Flow,
+  market: marketFlow,
 };
 
 /** Titles used in the phase entries of the log. */

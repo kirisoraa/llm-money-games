@@ -336,13 +336,17 @@ describe("Game 4 input checks", () => {
 });
 
 describe("Game 4 handover", () => {
-  it("opens the market after round 3 and asks nobody for a reply", () => {
+  it("opens the medal trading window after round 3 and asks seat 1 to reply in the market context", () => {
     let state = afterGame3();
     for (let round = 1; round <= 3; round++) {
       state = playRound(state, ["D", "D", "D", "D", "D"]);
     }
-    expect(state.phase).toEqual({ game: "market", round: null, discussion: null });
-    expect(getPendingRequest(state)).toBeNull();
+    expect(state.phase).toMatchObject({
+      game: "market",
+      round: null,
+      discussion: { kind: "market" },
+    });
+    expect(getPendingRequest(state)).toMatchObject({ seat: 0, game: "market", context: "market" });
     expect(state.segmentStartBalances.market).toEqual(state.balances);
     expect(state.games.game4).toHaveLength(3);
   });

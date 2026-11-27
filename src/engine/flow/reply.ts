@@ -95,10 +95,11 @@ export function allowFor(context: RequestContext, submit: SubmitSpec | null): Re
     case "forced-vote":
       return { ...none, submit };
     case "post-round":
-    case "market":
     case "final":
-      // Medal gifts are not allowed yet in the market context (see RULES.md, section 8.2).
       return { ...none, message: true, gifts: true, done: true };
+    case "market":
+      // Medal gifts are allowed only in the medal trading window (see RULES.md, section 8.2).
+      return { ...none, message: true, gifts: true, medalGifts: true, done: true };
     default:
       throw new Error(`Replies in the ${context} context are not supported yet.`);
   }
