@@ -303,8 +303,13 @@ describe("Game 3 medals and handover", () => {
     }
 
     expect(state.games.game3).toMatchObject({ banked: true, medalWinner: 0, tiedSeats: [] });
-    expect(state.phase).toEqual({ game: "game4", round: null, discussion: null });
-    expect(getPendingRequest(state)).toBeNull();
+    expect(state.phase).toMatchObject({ game: "game4", round: 1 });
+    expect(getPendingRequest(state)).toMatchObject({
+      game: "game4",
+      round: 1,
+      seat: 0,
+      context: "pre-choice",
+    });
     expect(state.segmentStartBalances.game4).toEqual(state.balances);
   });
 });
