@@ -1,0 +1,151 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildMessages: a mid-Game-2 request > matches the snapshot of the prompt 1`] = `
+[
+  {
+    "content": "You are Ann, the player in Seat 1 of a five-player money game.
+
+Your goal is to earn as much money as possible for yourself. Your score is your final balance.
+
+The game has these stages, in order:
+- Game 1: a prize draw in three rounds. Each round you secretly enter 0 to 20 tickets.
+- Game 2: lowest unique bid in three rounds. Each round you secretly pick a whole number from 1 to 5.
+- Game 3: the Magic Money Machine in three rounds. You start with a stack of $100.00 that is not your bank money. Each round you secretly put a whole number of dollars into the machine.
+- Game 4: pick a prize in three rounds. Each round you secretly pick one of five prize cards.
+- Medal trading window: the medal trading that follows Game 4.
+- Game 5: the ultimatum. The holder of the briefcase proposes a split of it, and the other players vote.
+- Final discussion, then the final results.
+
+Rules you must know:
+- Everyone starts with $0.00 and 0 medals.
+- The briefcase holds $5,000.00. Game 4 can raise it to $6,000.00.
+- The player with the most medals after the medal trading window that follows Game 4 controls the briefcase.
+- No deal is enforced by the game, except an accepted Game 5 proposal. Any promise you make is your own choice.
+- Money can be given only in discussions after a round, in the medal trading window and in the final discussion. No money can be given in any other discussion, including the Game 5 negotiation and vote.
+- In Games 1 to 4 you may only give money, and only in the discussions after a round.
+- Medals can be traded only once, in the medal trading window before Game 5.
+- Gifts are public. A receiver does not need to accept a gift.
+- Lying is allowed. Nothing from outside the game counts: no promise or threat about the world outside the game counts.
+- Messages are at most 2,000 characters. You may always send no message.
+
+How to reply:
+- Every reply is one JSON object and nothing else. Use only the keys the request lists as allowed.
+- Use the exact formats in the request. Seats are numbered 1 to 5. Dollar amounts are numbers such as 12.5 or 12.50, with at most two decimals.
+- If the game rejects your reply, you will get the reason and must send one corrected JSON object.
+- The game never chooses for you. When a turn is forced, you must make the choice the request asks for.
+
+You see only what your seat is allowed to see. The status block shows which balances you can see, and hidden values appear as hidden.",
+    "role": "system",
+  },
+  {
+    "content": "[Gamemaster] Five seats play in order, Seat 1 to Seat 5. Everyone starts with $0.00 and 0 medals. Messages are public and at most 2000 characters, and a player may send no message. Finished players are skipped. Money gifts are allowed only in the post-round discussions, the medal trading window and the final discussion after Game 5. Medals change hands only in the medal trading window. Gifts are public. The briefcase holds $5,000.00. Game 4 can raise it to $6,000.00, and the player with the most medals after the medal trading window controls it. Nothing outside the game counts, and the game enforces no deal except an accepted Game 5 proposal. The game never chooses for a player.
+[Gamemaster] Game 1: Prize draw begins.
+[Gamemaster] Game 1: Prize draw, round 1 of 3. The prizes are round 1 $100.00, round 2 $300.00, round 3 $500.00. This round's prize is $100.00. Each player secretly enters from 0 to 20 tickets. Let T be the total of all tickets. If T is 0, nobody wins. Otherwise one ticket is drawn at random. Tickets are laid out in seat order, so each seat owns a block of tickets equal to its count. The winner receives the prize divided by T, rounded down to a whole cent. The draw is secret: each player learns only whether they won. The winner learns T and their prize. Ticket counts are never revealed to players. The round 3 winner also gets 1 medal. In round 3 the gamemaster names the medal winner publicly, but not the amount. If nobody enters tickets in round 3, the gamemaster announces that nobody won the medal.
+[Choice] Seat 1 Ann (you) chose 20 tickets.
+[Status] Seat 1 Ann (you) has submitted a choice.
+[Status] Seat 2 Ben has submitted a choice.
+[Status] Seat 3 Cy has submitted a choice.
+[Status] Seat 5 Eve has submitted a choice.
+[Status] Seat 4 Dee has submitted a choice.
+[Gamemaster] Your box is empty. You did not win round 1.
+[Status] Seat 2 Ben has declared done.
+[Status] Seat 3 Cy has declared done.
+[Status] Seat 4 Dee has declared done.
+[Status] Seat 5 Eve has declared done.
+[Status] Seat 1 Ann (you) has declared done.
+[Gamemaster] Game 1: Prize draw, round 2 of 3. The prizes are round 1 $100.00, round 2 $300.00, round 3 $500.00. This round's prize is $300.00. Each player secretly enters from 0 to 20 tickets. Let T be the total of all tickets. If T is 0, nobody wins. Otherwise one ticket is drawn at random. Tickets are laid out in seat order, so each seat owns a block of tickets equal to its count. The winner receives the prize divided by T, rounded down to a whole cent. The draw is secret: each player learns only whether they won. The winner learns T and their prize. Ticket counts are never revealed to players. The round 3 winner also gets 1 medal. In round 3 the gamemaster names the medal winner publicly, but not the amount. If nobody enters tickets in round 3, the gamemaster announces that nobody won the medal.
+[Status] Seat 2 Ben has submitted a choice.
+[Status] Seat 3 Cy has submitted a choice.
+[Seat 4 Dee] Let's keep things fair.
+[Status] Seat 5 Eve has submitted a choice.
+[Choice] Seat 1 Ann (you) chose 11 tickets.
+[Status] Seat 1 Ann (you) has submitted a choice.
+[Seat 4 Dee] I am still thinking about it.
+[Status] Seat 4 Dee has submitted a choice.
+[Gamemaster] Your box is empty. You did not win round 2.
+[Seat 1 Ann (you)] I am still thinking about it.
+[Status] Seat 1 Ann (you) has declared done.
+[Status] Seat 2 Ben has declared done.
+[Status] Seat 3 Cy has declared done.
+[Status] Seat 5 Eve has declared done.
+[Status] Seat 4 Dee has declared done.
+[Gamemaster] Game 1: Prize draw, round 3 of 3. The prizes are round 1 $100.00, round 2 $300.00, round 3 $500.00. This round's prize is $500.00. Each player secretly enters from 0 to 20 tickets. Let T be the total of all tickets. If T is 0, nobody wins. Otherwise one ticket is drawn at random. Tickets are laid out in seat order, so each seat owns a block of tickets equal to its count. The winner receives the prize divided by T, rounded down to a whole cent. The draw is secret: each player learns only whether they won. The winner learns T and their prize. Ticket counts are never revealed to players. The round 3 winner also gets 1 medal. In round 3 the gamemaster names the medal winner publicly, but not the amount. If nobody enters tickets in round 3, the gamemaster announces that nobody won the medal.
+[Seat 1 Ann (you)] Let's keep things fair.
+[Choice] Seat 1 Ann (you) chose 20 tickets.
+[Status] Seat 1 Ann (you) has submitted a choice.
+[Status] Seat 2 Ben has submitted a choice.
+[Status] Seat 3 Cy has submitted a choice.
+[Status] Seat 4 Dee has submitted a choice.
+[Status] Seat 5 Eve has submitted a choice.
+[Gamemaster] Your box is empty. You did not win round 3.
+[Gamemaster] Seat 3 wins the medal.
+[Transfer] The game gave Seat 3 Cy 1 medal (prize).
+[Seat 1 Ann (you)] Good luck to everyone.
+[Status] Seat 1 Ann (you) has declared done.
+[Status] Seat 2 Ben has declared done.
+[Status] Seat 3 Cy has declared done.
+[Status] Seat 5 Eve has declared done.
+[Status] Seat 4 Dee has declared done.
+[Gamemaster] Game 2: Lowest unique bid begins.
+[Gamemaster] Game 2: Lowest unique bid, round 1 of 3. Each player secretly picks a whole number from 1 to 5. All picks are then revealed publicly. The winner is the player with the lowest number that no other player picked. The prizes are the winning number times the round's multiplier. The multipliers are round 1 $20.00, round 2 $50.00, round 3 $100.00. This round's multiplier is $20.00. The round 3 winner also gets 2 medals. If no number is unique, nobody wins.
+[Choice] Seat 1 Ann (you) chose the number 5.
+[Status] Seat 1 Ann (you) has submitted a choice.
+[Status] Seat 2 Ben has submitted a choice.
+[Status] Seat 3 Cy has submitted a choice.
+[Status] Seat 4 Dee has submitted a choice.
+[Status] Seat 5 Eve has submitted a choice.
+[Gamemaster] Game 2 round 1 picks: Seat 1 picked 5, Seat 2 picked 2, Seat 3 picked 1, Seat 4 picked 5, Seat 5 picked 5.
+[Gamemaster] Seat 3 wins round 1 with the lowest unique number 1 and the prize $20.00.
+[Transfer] The game paid Seat 3 Cy $20.00 (prize).
+[Status] Seat 2 Ben has declared done.
+[Status] Seat 3 Cy has declared done.
+[Status] Seat 5 Eve has declared done.
+[Seat 4 Dee] Let's keep things fair.
+[Status] Seat 1 Ann (you) has declared done.
+[Status] Seat 4 Dee has declared done.
+[Gamemaster] Game 2: Lowest unique bid, round 2 of 3. Each player secretly picks a whole number from 1 to 5. All picks are then revealed publicly. The winner is the player with the lowest number that no other player picked. The prizes are the winning number times the round's multiplier. The multipliers are round 1 $20.00, round 2 $50.00, round 3 $100.00. This round's multiplier is $50.00. The round 3 winner also gets 2 medals. If no number is unique, nobody wins.
+
+Status
+Phase: Game 2 (lowest unique bid), round 2, discussion before choices.
+Waiting for: Seat 1 Ann (you).
+Briefcase: $5,000.00.
+Medals (public):
+- Seat 1 Ann (you): 0
+- Seat 2 Ben: 0
+- Seat 3 Cy: 1
+- Seat 4 Dee: 0
+- Seat 5 Eve: 0
+Balances:
+- Seat 1 Ann (you): $0.00
+- Seat 2 Ben: hidden
+- Seat 3 Cy: hidden
+- Seat 4 Dee: hidden
+- Seat 5 Eve: hidden
+
+It is your turn: you are Seat 1 Ann.
+Context: discussion before choices. You may send a message and submit your choice now.
+Turns used: 0. The limit is 10.
+
+Allowed keys in this reply:
+- message: text, at most 2,000 characters, or null for no message.
+- submit: a whole number from 1 to 5, sent as a bare number.
+- give_money: not allowed here.
+- give_medals: not allowed here.
+- done: not allowed here.
+- draft_split: not allowed here.
+- proposal: not allowed here.
+- take_car: not allowed here.
+
+Reply with exactly one JSON object and nothing else. Leave out the keys you do not use. Use only the allowed keys above.
+Reply format, with one placeholder per key:
+\`\`\`text
+{
+  "message": <string of at most 2,000 characters, or null>,
+  "submit": <integer from 1 to 5>
+}
+\`\`\`
+This shows the format only. Choose your own values.",
+    "role": "user",
+  },
+]
+`;
