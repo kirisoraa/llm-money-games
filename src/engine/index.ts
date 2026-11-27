@@ -3,9 +3,14 @@
  *
  * Code in this directory must stay free of I/O: no `node:*` built-ins and no
  * imports from players, run, server or web modules. It re-exports the money,
- * seat and random number primitives.
+ * seat and random number primitives, the state types, the default setup, the
+ * log and the ledger.
  */
 
 export * from "./money.js";
 export * from "./seats.js";
 export * from "./rng.js";
+export * from "./types.js";
+export * from "./config.js";
+export * from "./log.js";
+export * from "./ledger.js";
