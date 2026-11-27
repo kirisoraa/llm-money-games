@@ -5,9 +5,10 @@
  */
 
 import { validateGifts, validateMedalGifts } from "../ledger.js";
-import { type Cents, formatMoney, isCents } from "../money.js";
+import type { Cents } from "../money.js";
 import { validateTickets } from "../rules/game1.js";
 import { validateNumber } from "../rules/game2.js";
+import { validateContribution } from "../rules/game3.js";
 import type { Seat } from "../seats.js";
 import type {
   DiscussionState,
@@ -273,12 +274,12 @@ function checkSubmit(spec: SubmitSpec, value: unknown): Result<SubmitChoice> {
     }
     case "contribution": {
       const amount = v.amount;
-      if (!isCents(amount) || amount < 0 || amount > spec.max) {
-        return fail(
-          `The field "amount" must be from $0.00 to ${formatMoney(spec.max)} in whole cents.`,
-        );
+      // spec.max is a whole-dollar stack, so validateContribution checks the whole-dollar rule.
+      const error = validateContribution(amount, spec.max);
+      if (error !== null) {
+        return fail(`The field "amount" is not valid. ${error}`);
       }
-      return { ok: true, value: { kind: "contribution", amount } };
+      return { ok: true, value: { kind: "contribution", amount: amount as Cents } };
     }
     case "prize": {
       const prizeId = v.prizeId;

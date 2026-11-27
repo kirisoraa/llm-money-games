@@ -272,6 +272,9 @@ describe("validateReply: submits", () => {
     expect(submit(10001).ok).toBe(false);
     expect(submit(-1).ok).toBe(false);
     expect(submit(2.5).ok).toBe(false);
+    // Cents are not allowed in a contribution, even when the amount is within the stack.
+    expect(submit(150).ok).toBe(false);
+    expect(submit(9900).ok).toBe(true);
   });
 
   it("checks a prize submit against the offered cards", () => {

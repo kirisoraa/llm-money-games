@@ -292,14 +292,18 @@ describe("Game 2 discussions and handover", () => {
     });
   });
 
-  it("hands over to Game 3 after round 3, with no pending request and the start balances", () => {
+  it("hands over to Game 3 after round 3, which opens its round 1 with the start balances", () => {
     let state = afterGame1();
     state = playRound(state, [3, 3, 3, 3, 3]);
     state = playRound(state, [3, 3, 3, 3, 3]);
     state = playRound(state, [3, 3, 3, 3, 3]);
     expect(state.games.game2.map((round) => round.resolved)).toEqual([true, true, true]);
-    expect(state.phase).toEqual({ game: "game3", round: null, discussion: null });
-    expect(getPendingRequest(state)).toBeNull();
+    expect(state.phase).toMatchObject({ game: "game3", round: 1 });
+    expect(getPendingRequest(state)).toMatchObject({
+      game: "game3",
+      seat: 0,
+      context: "pre-choice",
+    });
     expect(state.segmentStartBalances.game3).toEqual(state.balances);
     const phase = state.log.find(
       (e) => e.body.type === "gm" && e.body.tag === "phase" && e.game === "game3",

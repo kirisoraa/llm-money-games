@@ -21,6 +21,7 @@ import type {
 } from "../types.js";
 import { game1Flow } from "./game1.js";
 import { game2Flow } from "./game2.js";
+import { game3Flow } from "./game3.js";
 
 /** What one game does. Every method changes the draft state it is given. */
 export interface GameFlow {
@@ -31,6 +32,11 @@ export interface GameFlow {
   submitSpec(state: GameState, seat: Seat): SubmitSpec | null;
   /** The money the seat may give as gifts now. */
   giftPool(state: GameState, seat: Seat): Cents;
+  /**
+   * Moves one valid money gift that the seat made. When a flow leaves this out, the gift moves
+   * banked balances (see ledger.applyGift). Game 3 moves its stacks instead.
+   */
+  moveGift?(state: GameState, from: Seat, to: Seat, amount: Cents): void;
   /** Who may see the messages and submission notices of the current discussion. */
   discussionAudience(state: GameState): Audience;
   /** Stores a valid submission of the seat in the current round. */
@@ -47,6 +53,7 @@ export interface GameFlow {
 const FLOWS: Partial<Record<GameId, GameFlow>> = {
   game1: game1Flow,
   game2: game2Flow,
+  game3: game3Flow,
 };
 
 /** Titles used in the phase entries of the log. */

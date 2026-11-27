@@ -159,7 +159,11 @@ function applyReply(
     });
   }
   for (const gift of reply.gifts) {
-    applyGift(state, seat, gift.to, gift.amount);
+    if (flow.moveGift !== undefined) {
+      flow.moveGift(state, seat, gift.to, gift.amount);
+    } else {
+      applyGift(state, seat, gift.to, gift.amount);
+    }
   }
   for (const gift of reply.medalGifts) {
     applyMedalGift(state, seat, gift.to, gift.count);
