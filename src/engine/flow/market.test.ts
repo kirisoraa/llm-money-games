@@ -98,11 +98,16 @@ function textOf(entry: LogEntry | undefined): string {
   return entry.body.text;
 }
 
-/** Every seat still to speak declares done, in turn order, so the window closes. */
+/**
+ * Every seat still to speak declares done, in turn order, so the window closes. It stops when
+ * the window is over, so Game 5 is left as it opened.
+ */
 function closeWindow(state: GameState): GameState {
   let s = state;
-  for (let pending = getPendingRequest(s); pending !== null; pending = getPendingRequest(s)) {
+  let pending = getPendingRequest(s);
+  while (pending !== null && pending.game === "market") {
     s = must(s, pending.seat, { done: true });
+    pending = getPendingRequest(s);
   }
   return s;
 }
@@ -240,25 +245,33 @@ describe("medal gifts in the window", () => {
 describe("closing the window", () => {
   it("closes when all five players declare done before the limit, then hands over to Game 5", () => {
     const state = closeWindow(inMarket());
-    expect(state.phase).toEqual({ game: "game5", round: null, discussion: null });
-    expect(getPendingRequest(state)).toBeNull();
+    expect(state.phase).toMatchObject({
+      game: "game5",
+      round: null,
+      discussion: { kind: "negotiation" },
+    });
+    expect(getPendingRequest(state)).toMatchObject({
+      seat: 0,
+      game: "game5",
+      context: "negotiation",
+    });
     expect(state.segmentStartBalances.game5).toEqual(state.balances);
     expect(state.games.briefcaseAward).not.toBeNull();
   });
 
-  it("closes at the market limit even when players are not done", () => {
+  it("closes at the market limit even when players are not done, and Game 5 opens", () => {
     let state = inMarket({ market: 2 });
     state = must(state, 0, { message: "hello" });
     expect(state.phase.game).toBe("market");
     state = must(state, 1, { message: "hi" });
     expect(state.phase.game).toBe("game5");
-    expect(getPendingRequest(state)).toBeNull();
+    expect(getPendingRequest(state)).toMatchObject({ seat: 0, context: "negotiation" });
   });
 
-  it("closes at once with a market limit of 0, and Game 5 begins with nobody asked", () => {
+  it("closes at once with a market limit of 0, and Game 5 opens its first negotiation", () => {
     const state = inMarket({ market: 0 });
-    expect(state.phase).toMatchObject({ game: "game5", discussion: null });
-    expect(getPendingRequest(state)).toBeNull();
+    expect(state.phase).toMatchObject({ game: "game5", discussion: { kind: "negotiation" } });
+    expect(getPendingRequest(state)).toMatchObject({ seat: 0, context: "negotiation" });
     expect(state.games.briefcaseAward).not.toBeNull();
   });
 });

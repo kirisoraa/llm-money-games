@@ -9,6 +9,7 @@ import type { Cents } from "../money.js";
 import { validateTickets } from "../rules/game1.js";
 import { validateNumber } from "../rules/game2.js";
 import { validateContribution } from "../rules/game3.js";
+import { validateSplit } from "../rules/game5.js";
 import type { Seat } from "../seats.js";
 import type {
   DiscussionState,
@@ -32,6 +33,9 @@ export interface CleanReply {
   gifts: { to: Seat; amount: Cents }[];
   medalGifts: { to: Seat; count: number }[];
   done: boolean;
+  draftSplit: Cents[] | null;
+  proposal: Cents[] | null;
+  takeCar: boolean;
 }
 
 /** The result of checking one reply. */
@@ -75,9 +79,14 @@ export function requiresSubmit(context: RequestContext): boolean {
 
 /**
  * What a reply in this context may contain. `submit` is the spec of the submit the seat may
- * make, or null when none is allowed. Contexts that no flow uses yet are rejected with an error.
+ * make, or null when none is allowed. `decides` is true when the seat is a decider of the
+ * discussion, which is the holder in a negotiation (see RULES.md, sections 9.5 to 9.7).
  */
-export function allowFor(context: RequestContext, submit: SubmitSpec | null): RequestAllow {
+export function allowFor(
+  context: RequestContext,
+  submit: SubmitSpec | null,
+  decides = false,
+): RequestAllow {
   const none: RequestAllow = {
     message: false,
     submit: null,
@@ -90,6 +99,7 @@ export function allowFor(context: RequestContext, submit: SubmitSpec | null): Re
   };
   switch (context) {
     case "pre-choice":
+    case "vote":
       return { ...none, message: true, submit };
     case "forced-choice":
     case "forced-vote":
@@ -100,6 +110,14 @@ export function allowFor(context: RequestContext, submit: SubmitSpec | null): Re
     case "market":
       // Medal gifts are allowed only in the medal trading window (see RULES.md, section 8.2).
       return { ...none, message: true, gifts: true, medalGifts: true, done: true };
+    case "negotiation":
+      // Only the holder may propose or take the car. No money gift is allowed (see 9.5 to 9.8).
+      return decides
+        ? { ...none, message: true, draftSplit: true, proposal: true, takeCar: true }
+        : { ...none, message: true, done: true };
+    case "forced-decision":
+      // The holder must propose or take the car, without a message (see RULES.md, section 9.7).
+      return { ...none, proposal: true, takeCar: true };
     default:
       throw new Error(`Replies in the ${context} context are not supported yet.`);
   }
@@ -198,17 +216,61 @@ export function validateReply(
     done = value;
   }
 
-  for (const key of ["draftSplit", "proposal", "takeCar"] as const) {
-    if (fields[key] !== undefined) {
-      return fail(
-        allow[key]
-          ? `The field "${key}" is not supported by this engine yet.`
-          : notAllowed(key, context),
-      );
+  let draftSplit: Cents[] | null = null;
+  if (fields.draftSplit !== undefined) {
+    if (!allow.draftSplit) {
+      return fail(notAllowed("draftSplit", context));
     }
+    // A draft split is checked against the briefcase, as a proposal is (see RULES.md, section 9.5).
+    const error = validateSplit(fields.draftSplit, state.briefcase);
+    if (error !== null) {
+      return fail(error);
+    }
+    draftSplit = [...(fields.draftSplit as Cents[])];
   }
 
-  return { ok: true, reply: { message: message.value, submit, gifts, medalGifts, done } };
+  let proposal: Cents[] | null = null;
+  if (fields.proposal !== undefined) {
+    if (!allow.proposal) {
+      return fail(notAllowed("proposal", context));
+    }
+    const error = validateSplit(fields.proposal, state.briefcase);
+    if (error !== null) {
+      return fail(error);
+    }
+    proposal = [...(fields.proposal as Cents[])];
+  }
+
+  let takeCar = false;
+  if (fields.takeCar !== undefined) {
+    if (!allow.takeCar) {
+      return fail(notAllowed("takeCar", context));
+    }
+    if (typeof fields.takeCar !== "boolean") {
+      return fail(`The field "takeCar" must be true or false.`);
+    }
+    takeCar = fields.takeCar;
+  }
+  if (proposal !== null && takeCar) {
+    return fail("A reply cannot contain both a proposal and takeCar.");
+  }
+  if (context === "forced-decision" && proposal === null && !takeCar) {
+    return fail(`One of "proposal" or "takeCar" is required in the ${context} context.`);
+  }
+
+  return {
+    ok: true,
+    reply: {
+      message: message.value,
+      submit,
+      gifts,
+      medalGifts,
+      done,
+      draftSplit,
+      proposal,
+      takeCar,
+    },
+  };
 }
 
 function notAllowed(field: string, context: RequestContext): string {

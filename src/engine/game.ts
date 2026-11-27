@@ -90,7 +90,7 @@ function currentStep(state: GameState): CurrentStep | null {
     game: state.phase.game,
     round: state.phase.round,
     context,
-    allow: allowFor(context, flow.submitSpec(state, seat)),
+    allow: allowFor(context, flow.submitSpec(state, seat), discussion.deciders.includes(seat)),
     turnsUsed: discussion.turnsUsed,
     turnLimit: discussion.turnLimit,
   };
@@ -137,9 +137,10 @@ export function applyTurn(state: GameState, seat: Seat, reply: TurnReply): Apply
 }
 
 /**
- * Applies a valid reply to the draft in this order: message, gifts, submission, done. Then the
- * turn is recorded. Logs go to the discussion audience, except the submission itself, which
- * goes to the seat only.
+ * Applies a valid reply to the draft in this order: message, gifts, medal gifts, submission,
+ * decisions, done. Then the turn is recorded. A proposal or the car finishes the seat's turn at
+ * once. Logs go to the discussion audience, except the submission itself, which goes to the seat
+ * only.
  */
 function applyReply(
   state: GameState,
@@ -178,8 +179,19 @@ function applyReply(
     });
     appendLog(state, { game, round, audience, body: { type: "submitted", seat } });
   }
+  if (reply.draftSplit !== null || reply.proposal !== null || reply.takeCar) {
+    if (flow.recordDecision === undefined) {
+      throw new Error(`${game} takes no decision from a seat.`);
+    }
+    flow.recordDecision(state, seat, {
+      draftSplit: reply.draftSplit,
+      proposal: reply.proposal,
+      takeCar: reply.takeCar,
+    });
+  }
   if (reply.done) {
     appendLog(state, { game, round, audience, body: { type: "done", seat } });
   }
-  state.phase.discussion = recordTurn(discussion, seat, reply.submit !== null || reply.done);
+  const finishes = reply.submit !== null || reply.done || reply.proposal !== null || reply.takeCar;
+  state.phase.discussion = recordTurn(discussion, seat, finishes);
 }

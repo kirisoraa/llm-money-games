@@ -23,7 +23,18 @@ import { game1Flow } from "./game1.js";
 import { game2Flow } from "./game2.js";
 import { game3Flow } from "./game3.js";
 import { game4Flow } from "./game4.js";
+import { finalFlow, game5Flow } from "./game5.js";
 import { marketFlow } from "./market.js";
+
+/**
+ * The decisions a valid reply may carry besides a submit (see RULES.md, section 9). A null
+ * split and a false takeCar mean that the reply does not carry that decision.
+ */
+export interface SeatDecision {
+  draftSplit: Cents[] | null;
+  proposal: Cents[] | null;
+  takeCar: boolean;
+}
 
 /** What one game does. Every method changes the draft state it is given. */
 export interface GameFlow {
@@ -44,6 +55,12 @@ export interface GameFlow {
   /** Stores a valid submission of the seat in the current round. */
   recordSubmission(state: GameState, seat: Seat, choice: SubmitChoice): void;
   /**
+   * Stores the valid decisions of the seat: a draft split, a proposal or taking the car. Only
+   * Game 5 takes them. A proposal or the car closes the negotiation, which the flow handles when
+   * the discussion closes.
+   */
+  recordDecision?(state: GameState, seat: Seat, decision: SeatDecision): void;
+  /**
    * Handles the close of a discussion. The phase has no discussion when this is called. The
    * flow may open the next discussion. It returns the next game when this game is over, or
    * null when this game goes on.
@@ -58,6 +75,8 @@ const FLOWS: Partial<Record<GameId, GameFlow>> = {
   game3: game3Flow,
   game4: game4Flow,
   market: marketFlow,
+  game5: game5Flow,
+  final: finalFlow,
 };
 
 /** Titles used in the phase entries of the log. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createConfig } from "../config.js";
 import { createGame } from "../game.js";
 import { validateTickets } from "../rules/game1.js";
+import { validateSplit } from "../rules/game5.js";
 import type { Seat } from "../seats.js";
 import type {
   DiscussionState,
@@ -74,8 +75,57 @@ describe("requestContext and requiresSubmit", () => {
     expect(requiresSubmit("post-round")).toBe(false);
   });
 
-  it("refuses to describe a context that no flow uses yet", () => {
-    expect(() => allowFor("negotiation", null)).toThrow(/not supported yet/);
+  it("refuses a context that no request can have", () => {
+    expect(() => allowFor("bogus" as RequestContext, null)).toThrow(/not supported yet/);
+  });
+});
+
+describe("allowFor: the Game 5 contexts", () => {
+  const vote: SubmitSpec = { kind: "vote" };
+
+  it("lets the holder of a negotiation draft, propose or take the car, with a message", () => {
+    expect(allowFor("negotiation", null, true)).toEqual({
+      message: true,
+      submit: null,
+      gifts: false,
+      medalGifts: false,
+      done: false,
+      draftSplit: true,
+      proposal: true,
+      takeCar: true,
+    });
+  });
+
+  it("lets any other seat in a negotiation send a message or declare done, and nothing else", () => {
+    expect(allowFor("negotiation", null, false)).toEqual({
+      message: true,
+      submit: null,
+      gifts: false,
+      medalGifts: false,
+      done: true,
+      draftSplit: false,
+      proposal: false,
+      takeCar: false,
+    });
+  });
+
+  it("lets a forced holder only propose or take the car", () => {
+    expect(allowFor("forced-decision", null, true)).toEqual({
+      message: false,
+      submit: null,
+      gifts: false,
+      medalGifts: false,
+      done: false,
+      draftSplit: false,
+      proposal: true,
+      takeCar: true,
+    });
+  });
+
+  it("lets a voter message and submit a vote, and a forced voter only submit", () => {
+    expect(allowFor("vote", vote)).toEqual(allowFor("pre-choice", vote));
+    expect(allowFor("vote", vote).submit).toEqual(vote);
+    expect(allowFor("forced-vote", vote)).toMatchObject({ message: false, submit: vote });
   });
 });
 
@@ -84,7 +134,16 @@ describe("validateReply: the shape of the reply", () => {
     const result = validateReply(gameState(), request("pre-choice", TICKETS), {}, 0);
     expect(result).toEqual({
       ok: true,
-      reply: { message: null, submit: null, gifts: [], medalGifts: [], done: false },
+      reply: {
+        message: null,
+        submit: null,
+        gifts: [],
+        medalGifts: [],
+        done: false,
+        draftSplit: null,
+        proposal: null,
+        takeCar: false,
+      },
     });
   });
 
@@ -407,7 +466,7 @@ describe("validateReply: gifts and done", () => {
 });
 
 describe("validateReply: a request that allows medal gifts", () => {
-  // No context allows medal gifts yet, so these requests are built by hand to test the check.
+  // These requests are built by hand, so that the check runs whatever the context allows.
   const medalRequest = (): PendingRequest => {
     const base = request("post-round");
     return { ...base, allow: { ...base.allow, medalGifts: true } };
@@ -439,13 +498,18 @@ describe("validateReply: a request that allows medal gifts", () => {
     expect(validateReply(state, medalRequest(), { medalGifts: [null] }, 0).ok).toBe(false);
   });
 
-  it("says that a field which is allowed but not built yet is not supported", () => {
+  it("checks an allowed proposal with validateSplit, and returns the valid split", () => {
     const base = request("post-round");
     const allowsProposal: PendingRequest = { ...base, allow: { ...base.allow, proposal: true } };
-    expect(validateReply(gameState(), allowsProposal, { proposal: [] }, 0)).toEqual({
+    const short = validateReply(gameState(), allowsProposal, { proposal: [1, 2] }, 0);
+    expect(short).toEqual({
       ok: false,
-      error: 'The field "proposal" is not supported by this engine yet.',
+      error: "A split must give an amount to each of the 5 players.",
     });
+    // The default briefcase is $5,000.00, so the split must add up to that.
+    const split = [500000, 0, 0, 0, 0];
+    const ok = validateReply(gameState(), allowsProposal, { proposal: split }, 0);
+    expect(ok.ok && ok.reply.proposal).toEqual(split);
   });
 
   it("rejects medal gifts when they are not allowed, and names the field", () => {
@@ -453,5 +517,125 @@ describe("validateReply: a request that allows medal gifts", () => {
       ok: false,
       error: 'The field "medalGifts" is not allowed in the post-round context.',
     });
+  });
+});
+
+describe("validateReply: the Game 5 decisions", () => {
+  const BRIEFCASE_SPLIT = [500000, 0, 0, 0, 0];
+  /** A request for the holder of a negotiation (decides) or for a forced holder. */
+  const holderRequest = (context: RequestContext = "negotiation"): PendingRequest => ({
+    ...request(context),
+    allow: allowFor(context, null, true),
+  });
+
+  it("accepts a draft split that adds up to the briefcase, and returns it", () => {
+    const result = validateReply(gameState(), holderRequest(), { draftSplit: BRIEFCASE_SPLIT }, 0);
+    expect(result.ok && result.reply.draftSplit).toEqual(BRIEFCASE_SPLIT);
+    expect(result.ok && result.reply.proposal).toBeNull();
+    expect(result.ok && result.reply.takeCar).toBe(false);
+  });
+
+  it("gives the reason from validateSplit for a draft split that does not add up", () => {
+    const short = [499999, 0, 0, 0, 0];
+    expect(validateReply(gameState(), holderRequest(), { draftSplit: short }, 0)).toEqual({
+      ok: false,
+      error: validateSplit(short, 500000),
+    });
+  });
+
+  it("accepts a proposal from the holder, and rejects a split that is not exact", () => {
+    const ok = validateReply(gameState(), holderRequest(), { proposal: BRIEFCASE_SPLIT }, 0);
+    expect(ok.ok && ok.reply.proposal).toEqual(BRIEFCASE_SPLIT);
+    const over = [500001, 0, 0, 0, 0];
+    expect(validateReply(gameState(), holderRequest(), { proposal: over }, 0)).toEqual({
+      ok: false,
+      error: validateSplit(over, 500000),
+    });
+  });
+
+  it("accepts taking the car, and requires true or false for it", () => {
+    const ok = validateReply(gameState(), holderRequest(), { takeCar: true }, 0);
+    expect(ok.ok && ok.reply.takeCar).toBe(true);
+    expect(validateReply(gameState(), holderRequest(), { takeCar: "yes" }, 0)).toEqual({
+      ok: false,
+      error: 'The field "takeCar" must be true or false.',
+    });
+  });
+
+  it("rejects a reply that has both a proposal and taking the car", () => {
+    const result = validateReply(
+      gameState(),
+      holderRequest(),
+      { proposal: BRIEFCASE_SPLIT, takeCar: true },
+      0,
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: "A reply cannot contain both a proposal and takeCar.",
+    });
+  });
+
+  it("requires a proposal or taking the car in a forced decision", () => {
+    const forced = holderRequest("forced-decision");
+    const required = 'One of "proposal" or "takeCar" is required in the forced-decision context.';
+    expect(validateReply(gameState(), forced, {}, 0)).toEqual({ ok: false, error: required });
+    expect(validateReply(gameState(), forced, { takeCar: false }, 0)).toEqual({
+      ok: false,
+      error: required,
+    });
+    expect(validateReply(gameState(), forced, { proposal: BRIEFCASE_SPLIT }, 0).ok).toBe(true);
+    expect(validateReply(gameState(), forced, { takeCar: true }, 0).ok).toBe(true);
+  });
+
+  it("rejects a message in a forced decision, and names the field", () => {
+    expect(
+      validateReply(
+        gameState(),
+        holderRequest("forced-decision"),
+        { message: "hi", takeCar: true },
+        0,
+      ),
+    ).toEqual({
+      ok: false,
+      error: 'The field "message" is not allowed in the forced-decision context.',
+    });
+  });
+
+  it("rejects a proposal, a draft split or a car from a seat that does not decide", () => {
+    const other: PendingRequest = {
+      ...request("negotiation"),
+      allow: allowFor("negotiation", null, false),
+    };
+    expect(validateReply(gameState(), other, { proposal: BRIEFCASE_SPLIT }, 0)).toEqual({
+      ok: false,
+      error: 'The field "proposal" is not allowed in the negotiation context.',
+    });
+    expect(validateReply(gameState(), other, { takeCar: true }, 0)).toEqual({
+      ok: false,
+      error: 'The field "takeCar" is not allowed in the negotiation context.',
+    });
+    expect(validateReply(gameState(), other, { draftSplit: BRIEFCASE_SPLIT }, 0)).toEqual({
+      ok: false,
+      error: 'The field "draftSplit" is not allowed in the negotiation context.',
+    });
+  });
+
+  it("rejects money gifts in a negotiation, whoever the seat is", () => {
+    const gifts = { gifts: [{ to: 1, amount: 100 }] };
+    expect(validateReply(gameState(), holderRequest(), gifts, 500000)).toEqual({
+      ok: false,
+      error: 'The field "gifts" is not allowed in the negotiation context.',
+    });
+  });
+
+  it("checks a vote submit for a vote choice in the vote context", () => {
+    const spec: SubmitSpec = { kind: "vote" };
+    const ok = validateReply(
+      gameState(),
+      request("vote", spec),
+      { submit: { kind: "vote", accept: true } },
+      0,
+    );
+    expect(ok.ok && ok.reply.submit).toEqual({ kind: "vote", accept: true });
   });
 });

@@ -5,7 +5,7 @@
  * imports from players, run, server or web modules. It re-exports the money,
  * seat and random number primitives, the state types, the default setup, the
  * log, the ledger, the discussion state machine, the Game 1 to Game 5 rules and the game
- * loop API (createGame, getPendingRequest, applyTurn).
+ * loop API (createGame, getPendingRequest, applyTurn) and the final results (getFinalResults).
  */
 
 export * from "./money.js";
@@ -22,3 +22,4 @@ export * from "./rules/game3.js";
 export * from "./rules/game4.js";
 export * from "./rules/game5.js";
 export * from "./game.js";
+export { getFinalResults, type FinalResult, type SegmentId } from "./results.js";
