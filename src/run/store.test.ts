@@ -66,6 +66,7 @@ function recordWithTurn(id = ID): RunRecord {
         rawOutput: "not json",
         reasoning: "Thinking about it.",
         error: "The reply is not JSON.",
+        failure: "invalid",
         durationMs: 1000,
       },
       {
@@ -76,6 +77,7 @@ function recordWithTurn(id = ID): RunRecord {
         rawOutput: '{"done":true}',
         reasoning: null,
         error: null,
+        failure: null,
         durationMs: 500,
       },
     ],

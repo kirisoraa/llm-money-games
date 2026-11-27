@@ -62,7 +62,11 @@ export interface RunSetup {
   balanceVisibility: BalanceVisibility;
 }
 
-/** One try at a reply, from a model, a human or a mock player. */
+/**
+ * One try at a reply, from a model, a human or a mock player. `failure` tells why the try did not give
+ * an accepted reply: `provider` when the call failed, `invalid` when the reply failed the parse or the
+ * engine check, and null when the reply was accepted. Only `invalid` tries count against maxRetries.
+ */
 export interface AttemptRecord {
   startedAt: string;
   finishedAt: string;
@@ -71,6 +75,7 @@ export interface AttemptRecord {
   rawOutput: string;
   reasoning: string | null;
   error: string | null;
+  failure: "provider" | "invalid" | null;
   durationMs: number | null;
 }
 
@@ -85,14 +90,22 @@ export interface TurnRecord {
   attempts: AttemptRecord[];
   accepted: TurnReply | null;
   acceptedText: string | null;
+  /**
+   * The index in `attempts` where the current retry budget starts. A manual retry after an invalid reply
+   * starts a new budget, and it must survive a restart, so it is saved. Missing means 0 (see controller.ts).
+   */
+  budgetStart?: number;
 }
 
 export type RunStatus =
   "idle" | "running" | "waiting-human" | "paused" | "error" | "finished" | "stopped";
 
-/** The last error of the run. `invalid-reply` is a reply the engine rejected; `provider` a failed call. */
+/**
+ * The last error of the run. `invalid-reply` is a reply the engine rejected and the retries ran out;
+ * `provider` a failed call; `internal` an exception in the run loop, such as a failed save.
+ */
 export interface RunError {
-  kind: "invalid-reply" | "provider";
+  kind: "invalid-reply" | "provider" | "internal";
   seat: Seat;
   message: string;
   at: string;
