@@ -4,7 +4,7 @@
  * Code in this directory must stay free of I/O: no `node:*` built-ins and no
  * imports from players, run, server or web modules. It re-exports the money,
  * seat and random number primitives, the state types, the default setup, the
- * log, the ledger and the discussion state machine.
+ * log, the ledger, the discussion state machine and the Game 1 prize draw.
  */
 
 export * from "./money.js";
@@ -15,3 +15,4 @@ export * from "./config.js";
 export * from "./log.js";
 export * from "./ledger.js";
 export * from "./discussion.js";
+export * from "./rules/game1.js";
