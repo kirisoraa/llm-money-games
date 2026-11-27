@@ -17,3 +17,4 @@ export * from "./ledger.js";
 export * from "./discussion.js";
 export * from "./rules/game1.js";
 export * from "./rules/game2.js";
+export * from "./rules/game3.js";
