@@ -20,6 +20,7 @@ import type {
   SubmitSpec,
 } from "../types.js";
 import { game1Flow } from "./game1.js";
+import { game2Flow } from "./game2.js";
 
 /** What one game does. Every method changes the draft state it is given. */
 export interface GameFlow {
@@ -45,6 +46,7 @@ export interface GameFlow {
 /** The registered flows. Later games are added here. */
 const FLOWS: Partial<Record<GameId, GameFlow>> = {
   game1: game1Flow,
+  game2: game2Flow,
 };
 
 /** Titles used in the phase entries of the log. */

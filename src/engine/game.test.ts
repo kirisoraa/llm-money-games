@@ -119,8 +119,8 @@ describe("Game 1 acceptance", () => {
     state = playRound(state, [1, 0, 0, 0, 0]);
     expect(state.balances[0]).toBe(90000);
     expect(state.medals).toEqual([1, 0, 0, 0, 0]);
-    expect(state.phase.game).toBe("game2");
-    expect(getPendingRequest(state)).toBeNull();
+    expect(state.phase).toMatchObject({ game: "game2", round: 1 });
+    expect(getPendingRequest(state)).toMatchObject({ game: "game2", round: 1, seat: 0 });
   });
 
   it("gives no medal when round 3 has no tickets, and says publicly that nobody won it", () => {

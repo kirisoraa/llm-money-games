@@ -7,6 +7,7 @@
 import { validateGifts, validateMedalGifts } from "../ledger.js";
 import { type Cents, formatMoney, isCents } from "../money.js";
 import { validateTickets } from "../rules/game1.js";
+import { validateNumber } from "../rules/game2.js";
 import type { Seat } from "../seats.js";
 import type {
   DiscussionState,
@@ -263,11 +264,12 @@ function checkSubmit(spec: SubmitSpec, value: unknown): Result<SubmitChoice> {
       return { ok: true, value: { kind: "tickets", tickets } };
     }
     case "number": {
-      const n = v.number;
-      if (typeof n !== "number" || !Number.isSafeInteger(n) || n < spec.min || n > spec.max) {
-        return fail(`The field "number" must be a whole number from ${spec.min} to ${spec.max}.`);
+      // validateNumber checks for 1 to spec.max. Every number spec uses a minimum of 1.
+      const error = validateNumber(v.number, spec.max);
+      if (error !== null) {
+        return fail(error);
       }
-      return { ok: true, value: { kind: "number", number: n } };
+      return { ok: true, value: { kind: "number", number: v.number as number } };
     }
     case "contribution": {
       const amount = v.amount;
