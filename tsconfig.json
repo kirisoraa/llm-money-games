@@ -6,8 +6,15 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"]
   },
-  "include": ["src/engine/**/*.ts", "src/players/**/*.ts", "src/run/**/*.ts", "src/server/**/*.ts"],
+  "include": [
+    "src/engine/**/*.ts",
+    "src/players/**/*.ts",
+    "src/run/**/*.ts",
+    "src/server/**/*.ts",
+    "scripts/**/*.ts"
+  ],
   "exclude": ["node_modules", "dist", "src/web"]
 }
