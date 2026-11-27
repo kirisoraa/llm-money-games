@@ -1,0 +1,59 @@
+{
+  "players": [
+    {
+      "kind": "llm",
+      "name": "Ann",
+      "llm": {
+        "provider": "llamacpp",
+        "serverUrl": "http://localhost:33635",
+        "model": "gemma4-26b-a4b-qat-uncensored-mtp",
+        "thinking": "off"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Ben",
+      "llm": {
+        "provider": "llamacpp",
+        "serverUrl": "http://localhost:33635",
+        "model": "gemma4-26b-a4b-qat-uncensored-mtp",
+        "thinking": "off"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Cy",
+      "llm": {
+        "provider": "llamacpp",
+        "serverUrl": "http://localhost:33635",
+        "model": "gemma4-26b-a4b-qat-uncensored-mtp",
+        "thinking": "off"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Dee",
+      "llm": {
+        "provider": "llamacpp",
+        "serverUrl": "http://localhost:33635",
+        "model": "gemma4-26b-a4b-qat-uncensored-mtp",
+        "thinking": "off"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Eve",
+      "llm": {
+        "provider": "llamacpp",
+        "serverUrl": "http://localhost:33635",
+        "model": "gemma4-26b-a4b-qat-uncensored-mtp",
+        "thinking": "off"
+      }
+    }
+  ],
+  "limits": { "preChoice": 5, "postRound": 5, "market": 5, "negotiation": 5 },
+  "maxRetries": 3,
+  "seed": "headless-llamacpp-1",
+  "viewMode": { "kind": "spectator" },
+  "balanceVisibility": "private"
+}

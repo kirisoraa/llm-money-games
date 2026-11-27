@@ -1,0 +1,14 @@
+{
+  "players": [
+    { "kind": "mock", "name": "Ann", "strategy": "random" },
+    { "kind": "mock", "name": "Ben", "strategy": "cooperative" },
+    { "kind": "mock", "name": "Cy", "strategy": "greedy" },
+    { "kind": "mock", "name": "Dee", "strategy": "random" },
+    { "kind": "mock", "name": "Eve", "strategy": "cooperative" }
+  ],
+  "limits": { "preChoice": 10, "postRound": 10, "market": 15, "negotiation": 15 },
+  "maxRetries": 3,
+  "seed": "headless-mock-1",
+  "viewMode": { "kind": "spectator" },
+  "balanceVisibility": "private"
+}
