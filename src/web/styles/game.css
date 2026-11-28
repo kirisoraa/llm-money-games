@@ -427,3 +427,61 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/*
+ * The reveal (Reveal.tsx): the picks one at a time, then the result line. Each item fades in over the fast motion
+ * token. The reduced-motion setting zeroes the token and turns the animation off.
+ */
+.reveal {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.reveal-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.reveal-items {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reveal-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: baseline;
+  animation: reveal-in var(--motion-fast) ease-out both;
+}
+
+.reveal-seat {
+  font-weight: var(--weight-semibold);
+}
+
+.reveal-result {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  padding-top: var(--space-2);
+  border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-item {
+    animation: none;
+  }
+}
