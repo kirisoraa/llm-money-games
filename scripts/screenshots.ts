@@ -3,10 +3,12 @@
  * screenshots` builds the web app, starts the run server on a free port over RUNS_DIR (default `runs/`, where
  * `npm run fixtures` writes the fixtures), and saves a PNG for every tab of every fixture, in the light and the
  * dark theme, at widths 1366 and 1920. The files go to artifacts/screenshots/<fixture>-<tab>-<theme>-<width>.png.
+ * Each fixture also gets one player view, the view of Seat 2 that the URL hash names (`#run=<id>&view=seat-2`), at
+ * the tab of its phase: artifacts/screenshots/<fixture>-player-seat-2-<theme>-<width>.png.
  *
  * The browser is the one named by PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, else a system Chromium found at a known
  * path, else the browser that Playwright has installed. The screenshots use localhost, which the server's Host
- * check accepts. An uncaught error in the page fails the run.
+ * check accepts. An uncaught error in the page fails the run, and so does a page that scrolls sideways.
  */
 
 import { spawnSync } from "node:child_process";
@@ -25,6 +27,8 @@ const WIDTHS: readonly number[] = [1366, 1920];
 const THEMES: readonly ("light" | "dark")[] = ["light", "dark"];
 const VIEWPORT_HEIGHT = 900;
 const OUT_DIR = "artifacts/screenshots";
+/** The view of the player-view screenshot, which the URL hash names (see openRun). */
+const PLAYER_VIEW = "seat-2";
 const WEB_DIR = "dist/web";
 /** Chromium locations that are tried when PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH is not set. */
 const SYSTEM_CHROMIUM: readonly string[] = [
@@ -66,15 +70,32 @@ async function checkFixtures(runsDir: string): Promise<void> {
   }
 }
 
-/** Opens one run in the page and waits until the header shows its status. */
-async function openRun(page: Page, base: string, id: string): Promise<void> {
-  await page.goto(`${base}/#run=${encodeURIComponent(id)}`);
+/**
+ * Opens one run in the page and waits until the header shows its status and the view that was asked for. The view
+ * is a `seat-N` or `spectator` value of the hash; without one, the run's own view applies.
+ */
+async function openRun(page: Page, base: string, id: string, view?: string): Promise<void> {
+  const hash = view === undefined ? "" : `&view=${view}`;
+  await page.goto(`${base}/#run=${encodeURIComponent(id)}${hash}`);
   await page.getByText("Loading the run…").waitFor({ state: "detached" });
-  await page.waitForFunction(() => {
+  await page.waitForFunction((expected: string | undefined) => {
     const status = document.querySelector(".facts dd");
-    return status !== null && status.textContent !== "—";
-  });
+    const select = document.querySelector<HTMLSelectElement>("#run-view");
+    return (
+      status !== null &&
+      status.textContent !== "—" &&
+      select !== null &&
+      (expected === undefined || select.value === expected)
+    );
+  }, view);
   await page.evaluate(() => document.fonts.ready);
+}
+
+/** The width of the page beyond the window, in pixels. Zero means the page does not scroll sideways. */
+async function sidewaysOverflow(page: Page): Promise<number> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
 }
 
 async function main(): Promise<void> {
@@ -100,6 +121,7 @@ async function main(): Promise<void> {
   const browser: Browser = await chromium.launch({ headless: true, executablePath });
   const outDir = resolve(OUT_DIR);
   const pageErrors: string[] = [];
+  const overflows: string[] = [];
   let saved = 0;
   try {
     await rm(outDir, { recursive: true, force: true });
@@ -121,9 +143,31 @@ async function main(): Promise<void> {
                 const file = join(outDir, `${fixture}-${tab.id}-${theme}-${width}.png`);
                 await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
                 saved += 1;
+                const overflow = await sidewaysOverflow(page);
+                if (overflow > 0) {
+                  overflows.push(`${fixture} ${tab.id} ${theme} ${width}: ${overflow} px`);
+                }
               }
             } finally {
               await page.close();
+            }
+
+            // One player view per fixture, asked for through the hash. It opens on the tab of the phase.
+            const playerPage = await context.newPage();
+            playerPage.on("pageerror", (error) => pageErrors.push(`${fixture}: ${error.message}`));
+            try {
+              await openRun(playerPage, base, fixture, PLAYER_VIEW);
+              const file = join(outDir, `${fixture}-player-${PLAYER_VIEW}-${theme}-${width}.png`);
+              await playerPage.screenshot({ path: file, fullPage: true, animations: "disabled" });
+              saved += 1;
+              const overflow = await sidewaysOverflow(playerPage);
+              if (overflow > 0) {
+                overflows.push(
+                  `${fixture} player ${PLAYER_VIEW} ${theme} ${width}: ${overflow} px`,
+                );
+              }
+            } finally {
+              await playerPage.close();
             }
           }
         } finally {
@@ -137,6 +181,9 @@ async function main(): Promise<void> {
   }
   if (pageErrors.length > 0) {
     throw new Error(`The page raised errors:\n- ${pageErrors.join("\n- ")}`);
+  }
+  if (overflows.length > 0) {
+    throw new Error(`The page scrolls sideways:\n- ${overflows.join("\n- ")}`);
   }
   console.log(
     `Saved ${saved} screenshots to ${OUT_DIR} (browser: ${executablePath ?? "Playwright's own"}).`,

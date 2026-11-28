@@ -1,0 +1,227 @@
+/*
+ * The Setup tab: the run list and the new-run form. The layout is a ledger: hairline rules between the parts, each
+ * seat marked by a rule in its colour, and no rounded corners or shadows. Every value is a token from tokens.css.
+ */
+
+.setup {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.setup-section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+.section-title {
+  padding: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.setup-form {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.help {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.empty-state {
+  color: var(--color-ink-muted);
+}
+
+/* An error keeps its text, and it is marked by a heavy rule and bold type, not by a colour. */
+.field-error {
+  padding-left: var(--space-2);
+  border-left: var(--border-strong) solid var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* A seat has three columns: type, name and provider, then server, model and thinking. Media queries cannot read
+ * custom properties, so the two steps down for narrower windows are literal widths. */
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 58rem) {
+  .field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  min-width: 0;
+}
+
+.field--wide {
+  grid-column: 1 / -1;
+}
+
+.field--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.field-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.fixed-value {
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+}
+
+.field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* A seat: a rule in its colour, then the number and name, then the fields. */
+.seat-row {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) 0 var(--space-4) var(--space-4);
+  border: 0;
+  border-left: var(--border-strong) solid var(--seat-color);
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+}
+
+.seat-legend {
+  padding: 0;
+  font-size: var(--text-md);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: var(--border-hairline) solid var(--color-ink);
+}
+
+.input[aria-invalid="true"] {
+  border-width: var(--border-strong);
+}
+
+.input:disabled {
+  color: var(--color-ink-muted);
+  border-color: var(--color-rule);
+}
+
+.input--area {
+  min-height: calc(var(--text-md) * var(--leading-body) * 6);
+  resize: vertical;
+  line-height: var(--leading-body);
+}
+
+.input--count {
+  width: var(--field-count);
+  flex: none;
+}
+
+.input--seed {
+  flex: 1 1 var(--field-min);
+}
+
+.count-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--field-min), 1fr));
+  gap: var(--space-4);
+}
+
+.count-field {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  min-width: 0;
+}
+
+.count-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.checkbox input,
+.choice input {
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+
+.choice-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--field-min), 1fr));
+  gap: var(--space-3) var(--space-6);
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: start;
+}
+
+.choice input {
+  margin-top: var(--space-1);
+}
+
+.choice-title {
+  font-weight: var(--weight-semibold);
+}
+
+.submit-bar {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-4);
+  border-top: var(--border-strong) solid var(--color-ink);
+}
+
+.submit-bar .notice {
+  margin: 0;
+}

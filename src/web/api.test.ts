@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LIMITS } from "../engine/config.js";
+import type { ViewMode } from "../run/types.js";
 import {
   ApiError,
   controlRun,
@@ -11,6 +12,7 @@ import {
   getRun,
   listModels,
   listRuns,
+  parseViewQuery,
   runPath,
   submitTurn,
   viewQuery,
@@ -56,6 +58,19 @@ describe("api", () => {
     expect(viewQuery({ kind: "spectator" })).toBe("spectator");
     expect(viewQuery({ kind: "player", seat: 0 })).toBe("seat-1");
     expect(viewQuery({ kind: "player", seat: 4 })).toBe("seat-5");
+  });
+
+  it("reads a view query back into a view mode, and refuses anything else", () => {
+    expect(parseViewQuery("spectator")).toEqual({ kind: "spectator" });
+    expect(parseViewQuery("seat-1")).toEqual({ kind: "player", seat: 0 });
+    expect(parseViewQuery("seat-5")).toEqual({ kind: "player", seat: 4 });
+    for (const text of ["seat-0", "seat-6", "seat-02", "Spectator", "", null, undefined]) {
+      expect(parseViewQuery(text)).toBeNull();
+    }
+    const views: ViewMode[] = [{ kind: "spectator" }, { kind: "player", seat: 2 }];
+    for (const view of views) {
+      expect(parseViewQuery(viewQuery(view))).toEqual(view);
+    }
   });
 
   it("gets a run for a view and sends the view query", async () => {

@@ -4,7 +4,7 @@
  * type imports come from the engine and the run layer, so no server code reaches the browser.
  */
 
-import { type Seat, seatNumber } from "../engine/seats.js";
+import { type Seat, seatFromNumber, seatNumber } from "../engine/seats.js";
 import type { DiscussionLimits, TurnReply } from "../engine/types.js";
 import type { RunView } from "../run/projection.js";
 import type { RunSummary } from "../run/store.js";
@@ -102,6 +102,16 @@ export function runPath(id: string): string {
 /** The view query value for a view mode: `spectator`, or `seat-1` to `seat-5`. */
 export function viewQuery(view: ViewMode): string {
   return view.kind === "spectator" ? "spectator" : `seat-${seatNumber(view.seat)}`;
+}
+
+/** The view mode of a view query value, or null for anything that is not one (including null and undefined). */
+export function parseViewQuery(text: string | null | undefined): ViewMode | null {
+  if (text === "spectator") {
+    return { kind: "spectator" };
+  }
+  const match = /^seat-([1-5])$/.exec(text ?? "");
+  const seat = match?.[1] === undefined ? null : seatFromNumber(Number(match[1]));
+  return seat === null ? null : { kind: "player", seat };
 }
 
 export function getHealth(): Promise<{ status: string }> {

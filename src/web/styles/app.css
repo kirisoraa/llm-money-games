@@ -53,6 +53,56 @@
   font-size: var(--text-sm);
 }
 
+/* The view of the run: a label and a select. The select text takes the seat colour in a player view. */
+.view-switch {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.view-switch--pending {
+  flex-basis: 100%;
+}
+
+.facts-label {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.view-select {
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--seat-color, var(--color-ink));
+  background: var(--color-paper);
+  border: var(--border-hairline) solid var(--color-ink);
+  padding: 0 var(--space-2);
+  max-width: 100%;
+}
+
+/* The confirmation before the view switches to the spectator view. It has a rule, not a colour, to set it apart. */
+.confirm {
+  display: grid;
+  gap: var(--space-2);
+  max-width: var(--content-max);
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-strong) solid var(--color-ink);
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+  font-size: var(--text-sm);
+}
+
+.confirm-title {
+  font-weight: var(--weight-semibold);
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .tag {
   display: inline-block;
   padding: 0 var(--space-2);
@@ -76,6 +126,25 @@
   border: var(--border-hairline) solid var(--color-ink);
   padding: var(--space-1) var(--space-3);
   cursor: pointer;
+}
+
+.button:disabled {
+  color: var(--color-ink-muted);
+  border-color: var(--color-rule);
+  cursor: default;
+}
+
+/* The main action of a form. It is ink, not the signal accent, which marks only live runs (DESIGN.md, 3.2). */
+.button--primary {
+  color: var(--color-paper);
+  background: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.button--primary:disabled {
+  color: var(--color-paper);
+  background: var(--color-rule);
+  border-color: var(--color-rule);
 }
 
 .app-main {
@@ -145,24 +214,46 @@
   border-bottom: var(--border-hairline) solid var(--color-rule);
 }
 
+/* The id, the status and phase, and the actions sit in columns, and wrap when the window is narrow. */
 .run-row {
   display: flex;
-  width: 100%;
-  justify-content: space-between;
-  gap: var(--space-4);
-  font: inherit;
-  font-size: var(--text-sm);
-  color: var(--color-ink);
-  background: transparent;
-  border: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
   padding: var(--space-3) var(--space-2);
-  text-align: left;
-  cursor: pointer;
+  font-size: var(--text-sm);
 }
 
-.run-row[aria-current="true"] {
+.run-row > .run-id {
+  flex: 1 1 var(--field-min);
+}
+
+.run-row > .run-meta {
+  flex: 2 1 var(--field-min);
+}
+
+.run-row > .run-actions {
+  flex: none;
+  margin-left: auto;
+}
+
+/* The run that is open is marked on its Open button. */
+.run-actions [aria-current="true"] {
   font-weight: var(--weight-semibold);
-  border-left: var(--border-strong) solid var(--color-ink);
+  border-width: var(--border-strong);
+}
+
+.run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--color-ink-muted);
+}
+
+.run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .run-id {

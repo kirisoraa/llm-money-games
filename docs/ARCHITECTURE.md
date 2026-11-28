@@ -4,7 +4,7 @@ This document describes how the code is split into layers and how a run is kept 
 
 ## 1. Layers
 
-The source code lives in five layers under `src/`. Imports point downward only: a layer may import the layers below it, never the layers above it. ESLint enforces the boundaries for the engine and the players layer (see `eslint.config.js`).
+The source code lives in five layers under `src/`. Imports point downward only: a layer may import the layers below it, never the layers above it. ESLint enforces the boundaries for the engine, the players layer and the web layer (see `eslint.config.js`). The web layer may import the types of the run layer, but not its values.
 
 1.1 `src/engine` holds the pure rules and state of the game. It has no I/O: no `node:*` built-ins, no file system, no network and no clock. It imports nothing from the other layers.
 

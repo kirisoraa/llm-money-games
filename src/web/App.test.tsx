@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 
@@ -57,8 +57,19 @@ function jsonResponse(body: unknown, status = 200): Response {
  */
 function routeApi(run?: unknown): ReturnType<typeof vi.fn<(url: string) => Promise<Response>>> {
   const fetchMock = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+    if (url === "/api/defaults") {
+      return jsonResponse({
+        DEFAULT_SYSTEM_PROMPT: "You are {{name}}.",
+        DEFAULT_LIMITS: { preChoice: 10, postRound: 10, market: 15, negotiation: 15 },
+      });
+    }
     if (url === "/api/runs") {
-      return jsonResponse({ runs: [{ id: "abc", status: "running", phase: { game: "game3" } }] });
+      return jsonResponse({
+        runs: [
+          { id: "abc", status: "running", phase: { game: "game3" } },
+          { id: "other", status: "idle", phase: { game: "game1" } },
+        ],
+      });
     }
     if (run !== undefined && url.startsWith("/api/runs/abc")) {
       return jsonResponse(run);
@@ -71,6 +82,16 @@ function routeApi(run?: unknown): ReturnType<typeof vi.fn<(url: string) => Promi
 
 function selectedTabName(): string | null {
   return screen.getByRole("tab", { selected: true }).textContent;
+}
+
+/** The view control of the header. */
+function viewSelect(): HTMLSelectElement {
+  return screen.getByLabelText("View") as HTMLSelectElement;
+}
+
+/** The URLs that the fetch stub received, in order. */
+function requestedUrls(fetchMock: ReturnType<typeof routeApi>): string[] {
+  return fetchMock.mock.calls.map((call) => call[0]);
 }
 
 describe("App", () => {
@@ -110,17 +131,95 @@ describe("App", () => {
     ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "abc" })).toBeTruthy();
     expect(screen.getByText("Waiting for a person")).toBeTruthy();
-    expect(screen.getByText("Seat 2 · Ben")).toBeTruthy();
-    expect(screen.getByText("Spectator")).toBeTruthy();
+    const signalTexts = Array.from(
+      document.querySelectorAll(".tag--signal"),
+      (tag) => tag.textContent,
+    );
+    expect(signalTexts).toEqual(["Waiting for a person", "Seat 2 · Ben"]);
+    expect(viewSelect().value).toBe("spectator");
   });
 
-  it("shows the seat of a player view with its colour and name", async () => {
+  it("shows the view of a player view in the view control, in the seat colour", async () => {
     window.location.hash = "#run=abc";
     routeApi(projection("game1", { view: { kind: "player", seat: 2 } }));
     render(<App />);
 
-    const seat = await screen.findByText("Seat 3 · Cid");
-    expect(seat.closest(".seat")?.getAttribute("style")).toContain("var(--seat-3)");
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+    expect(viewSelect().value).toBe("seat-3");
+    expect(viewSelect().getAttribute("style")).toContain("var(--seat-3)");
+    expect(viewSelect().selectedOptions[0]?.textContent).toBe("Seat 3 · Cid");
+  });
+
+  it("asks the run for the view that the hash names", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+    expect(requestedUrls(fetchMock)).toContain("/api/runs/abc?view=seat-2");
+  });
+
+  it("switches the view without a question to a player view, and keeps it in the hash", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("game1"));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    fireEvent.change(viewSelect(), { target: { value: "seat-2" } });
+    expect(window.location.hash).toBe("#run=abc&view=seat-2");
+    await waitFor(() => expect(viewSelect().value).toBe("seat-2"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks before a player view switches to the spectator view, and keeps the view when asked", async () => {
+    window.location.hash = "#run=abc";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 2 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    fireEvent.change(viewSelect(), { target: { value: "spectator" } });
+    const dialog = await screen.findByRole("alertdialog", { name: "Show the spectator view?" });
+    expect(dialog.textContent).toContain("every secret of this run");
+    expect(
+      (screen.getByRole("button", { name: "Keep the player view" }) as HTMLButtonElement) ===
+        document.activeElement,
+    ).toBe(true);
+    expect(window.location.hash).toBe("#run=abc");
+    expect(requestedUrls(fetchMock).some((url) => url.includes("view=spectator"))).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep the player view" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(viewSelect().value).toBe("seat-3");
+    expect(window.location.hash).toBe("#run=abc");
+  });
+
+  it("switches to the spectator view after the question is confirmed", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("game1", { view: { kind: "player", seat: 2 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    fireEvent.change(viewSelect(), { target: { value: "spectator" } });
+    routeApi(projection("game1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Show the spectator view" }));
+
+    expect(window.location.hash).toBe("#run=abc&view=spectator");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await screen.findByDisplayValue("Spectator")).toBeTruthy();
+  });
+
+  it("closes the question with Escape", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("game1", { view: { kind: "player", seat: 2 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    fireEvent.change(viewSelect(), { target: { value: "spectator" } });
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(viewSelect().value).toBe("seat-3");
   });
 
   it("keeps the user's tab until the phase changes", async () => {
@@ -162,11 +261,84 @@ describe("App", () => {
     expect(screen.getByRole("alert").textContent).toBe('Run "missing" does not exist.');
   });
 
-  it("selects a run from the setup list by changing the hash", async () => {
-    routeApi(projection("game1"));
+  it("asks before a switch from a player view to another seat, and fetches nothing before the answer", async () => {
+    window.location.hash = "#run=abc";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 2 } }));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /abc/ }));
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    fireEvent.change(viewSelect(), { target: { value: "seat-1" } });
+    await screen.findByRole("alertdialog", { name: "Show the view of Seat 1 · Ann?" });
+    expect(requestedUrls(fetchMock).some((url) => url.includes("view=seat-1"))).toBe(false);
+    expect(viewSelect().value).toBe("seat-3");
+
+    routeApi(projection("game1", { view: { kind: "player", seat: 0 } }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the view of Seat 1 · Ann" }));
+    expect(window.location.hash).toBe("#run=abc&view=seat-1");
+    await waitFor(() => expect(viewSelect().value).toBe("seat-1"));
+  });
+
+  it("asks when the browser's back button drops the view of a player view, and restores the hash on Keep", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    // The previous history entry had no view. The hash changes, and the view on screen must not.
+    window.location.hash = "#run=abc";
+    await screen.findByRole("alertdialog", { name: "Show the run's own view?" });
+    expect(requestedUrls(fetchMock)).not.toContain("/api/runs/abc");
+    expect(viewSelect().value).toBe("seat-2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep the player view" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(window.location.hash).toBe("#run=abc&view=seat-2");
+    expect(requestedUrls(fetchMock)).not.toContain("/api/runs/abc");
+  });
+
+  it("uses the run's own view after the back button's question is confirmed", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    window.location.hash = "#run=abc";
+    await screen.findByRole("alertdialog", { name: "Show the run's own view?" });
+    const next = routeApi(projection("game1"));
+    fireEvent.click(screen.getByRole("button", { name: "Show the run's own view" }));
+
     expect(window.location.hash).toBe("#run=abc");
-    expect(await screen.findByRole("heading", { name: "abc" })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(requestedUrls(next)).toContain("/api/runs/abc"));
+    expect(requestedUrls(fetchMock)).not.toContain("/api/runs/abc");
+  });
+
+  it("opening the run that is already open keeps its view, with no question", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+    fireEvent.click(screen.getByRole("tab", { name: "Setup" }));
+
+    const runRequests = (): string[] =>
+      requestedUrls(fetchMock).filter((url) => url.startsWith("/api/runs/abc"));
+    const before = runRequests();
+    fireEvent.click(await screen.findByRole("button", { name: "Open run abc" }));
+    expect(window.location.hash).toBe("#run=abc&view=seat-2");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(runRequests()).toEqual(before);
+  });
+
+  it("opening a different run uses that run's own view, with no question", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    const fetchMock = routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+    fireEvent.click(screen.getByRole("tab", { name: "Setup" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open run other" }));
+    expect(window.location.hash).toBe("#run=other");
+    await waitFor(() => expect(requestedUrls(fetchMock)).toContain("/api/runs/other"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

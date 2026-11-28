@@ -17,9 +17,12 @@ const MAX_DEPTH = 4;
  * `../run/x.js` from src/players is blocked. Each depth gets its own block because
  * a later flat-config block replaces the rule options of an earlier one.
  *
+ * With `allowTypeImports`, an `import type` from a forbidden folder stays allowed.
+ * Only the value imports are blocked, because type imports are erased at build time.
+ *
  * @param {string} area folder whose files the rules apply to, e.g. "src/engine"
  * @param {string[]} forbiddenDirs top-level src/ folders this area may not import
- * @param {{ paths?: object[], patterns?: object[] }} extra additional restrictions
+ * @param {{ paths?: object[], patterns?: object[], allowTypeImports?: boolean }} extra additional restrictions
  * @returns {object[]} flat config blocks
  */
 function topLevelBoundary(area, forbiddenDirs, extra) {
@@ -30,7 +33,10 @@ function topLevelBoundary(area, forbiddenDirs, extra) {
     "error",
     {
       paths: extra.paths ?? [],
-      patterns: [...(extra.patterns ?? []), { regex, message }],
+      patterns: [
+        ...(extra.patterns ?? []),
+        { regex, message, allowTypeImports: extra.allowTypeImports ?? false },
+      ],
     },
   ];
 
@@ -86,5 +92,6 @@ export default tseslint.config(
     ],
   }),
   ...topLevelBoundary("src/players", ["run", "server", "web"], {}),
+  ...topLevelBoundary("src/web", ["run", "server", "players"], { allowTypeImports: true }),
   eslintConfigPrettier,
 );

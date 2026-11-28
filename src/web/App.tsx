@@ -1,17 +1,19 @@
 /**
- * The app shell: the header with the run id, status, view mode and theme toggle, then the tabs of the
- * setup and the six game sections. The tab of the current phase is selected when a run is loaded or the phase
- * changes, and the user's own choice stays until then.
+ * The app shell: the header with the run id, status, the view of the run and the theme toggle, then the tabs of
+ * the setup and the six game sections. The tab of the current phase is selected when a run is loaded or the phase
+ * changes, and the user's own choice stays until then. The view comes from the URL hash, next to the run id. A
+ * switch from a player view that would show more secrets waits for the user's answer (see runHash.ts).
  */
 
-import { useState } from "react";
-import { SeatLabel } from "./components/SeatLabel.js";
+import { useEffect, useState } from "react";
+import { SeatText } from "./components/SeatLabel.js";
 import { TabList, panelElementId, tabElementId } from "./components/TabList.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
-import { isLiveStatus, seatName, statusLabel } from "./format.js";
+import { ViewSwitch } from "./components/ViewSwitch.js";
+import { isLiveStatus, statusLabel } from "./format.js";
 import { GamePlaceholder } from "./panels/GamePlaceholder.js";
-import { SetupPanel } from "./panels/SetupPanel.js";
-import { useRunId } from "./runHash.js";
+import { useRunSelection } from "./runHash.js";
+import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
 import { useRun } from "./useRun.js";
 import { useTheme } from "./theme.js";
@@ -19,9 +21,15 @@ import { useTheme } from "./theme.js";
 const TAB_PREFIX = "sections";
 
 export function App() {
-  const [runId, selectRun] = useRunId();
-  const { run, loading, error } = useRun(runId);
+  const selection = useRunSelection();
+  const { runId, view, question, reportShownView } = selection;
+  const { run, loading, error } = useRun(runId, view);
   const { theme, toggleTheme } = useTheme();
+
+  // The view on screen decides whether a switch needs the user's confirmation, so the route hook gets it here.
+  useEffect(() => {
+    reportShownView(run === null ? null : run.view);
+  }, [run, reportShownView]);
 
   const phaseTab = tabForPhase(run === null ? null : run.game.phase.game);
   // The choice of the user holds until the run or the phase changes, and then the phase tab is shown again.
@@ -50,27 +58,25 @@ export function App() {
               )}
             </dd>
           </div>
-          <div>
-            <dt>View</dt>
-            <dd>
-              {run === null ? (
-                "—"
-              ) : run.view.kind === "player" ? (
-                <SeatLabel seat={run.view.seat} names={names} />
-              ) : (
-                "Spectator"
-              )}
-            </dd>
-          </div>
           {run !== null && run.activeSeat !== null && (
             <div>
               <dt>Current turn</dt>
               <dd>
-                <span className="tag tag--signal">{seatName(run.activeSeat, names)}</span>
+                <span className="tag tag--signal">
+                  <SeatText seat={run.activeSeat} names={names} />
+                </span>
               </dd>
             </div>
           )}
         </dl>
+        <ViewSwitch
+          view={run === null ? null : run.view}
+          names={names}
+          question={question}
+          onChoose={selection.selectView}
+          onConfirm={selection.confirmQuestion}
+          onKeep={selection.keepQuestion}
+        />
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </header>
 
@@ -103,7 +109,11 @@ export function App() {
             className="panel"
           >
             {tab.id === "setup" ? (
-              <SetupPanel currentRunId={runId} onSelectRun={selectRun} />
+              <SetupTab
+                active={selected === "setup"}
+                currentRunId={runId}
+                onSelectRun={selection.selectRun}
+              />
             ) : (
               <GamePlaceholder title={tab.label} />
             )}

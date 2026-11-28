@@ -38,6 +38,7 @@
   /* Font families. The numbers use the mono face, with tabular digits (see base.css). */
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* The only weights in use. main.tsx loads exactly these two weights of each family. */
   --weight-regular: 400;
   --weight-semibold: 600;
   --leading-tight: 1.2;
@@ -66,6 +67,10 @@
   --focus-offset: 2px;
   --hatch-step: 6px;
   --content-max: 1120px;
+
+  /* Form layout. The smallest width of a field in a grid, and the width of a number field. */
+  --field-min: 14rem;
+  --field-count: 8rem;
 
   /* Motion durations. They are zero when the user prefers reduced motion. */
   --motion-fast: 120ms;

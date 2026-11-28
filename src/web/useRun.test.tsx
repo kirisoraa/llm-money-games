@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunView } from "../run/projection.js";
+import type { ViewMode } from "../run/types.js";
 import { BACKOFF_MAX_MS, BACKOFF_START_MS, nextBackoff, useRun } from "./useRun.js";
 
 /** A stand-in for EventSource, which jsdom does not have. Tests fire its events by hand. */
@@ -142,6 +143,48 @@ describe("useRun", () => {
     });
     expect(result.current.run).toEqual(runView("idle", 1));
     expect(result.current.error).toBe("The server could not be reached.");
+  });
+
+  it("asks for the chosen view, and keeps the last run on screen until the new view loads", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(runView("running", 1)));
+    const { result, rerender } = renderHook(
+      ({ view }: { view: ViewMode | null }) => useRun("abc", view),
+      { initialProps: { view: null as ViewMode | null } },
+    );
+    await act(async () => {});
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/runs/abc");
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ ...runView("running", 2), view: { kind: "player", seat: 1 } }),
+    );
+    rerender({ view: { kind: "player", seat: 1 } });
+    expect(result.current.run).toEqual(runView("running", 1));
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => {});
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/runs/abc?view=seat-2");
+    expect(result.current.run?.revision).toBe(2);
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("does not show the run of another id while the new id loads", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(runView("idle", 1)));
+    const { result, rerender } = renderHook(({ id }: { id: string }) => useRun(id), {
+      initialProps: { id: "abc" },
+    });
+    await act(async () => {});
+    expect(result.current.run).toEqual(runView("idle", 1));
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Run "xyz" does not exist.' }, 404));
+    rerender({ id: "xyz" });
+    expect(result.current).toEqual({ run: null, loading: true, error: null });
+
+    await act(async () => {});
+    expect(result.current).toEqual({
+      run: null,
+      loading: false,
+      error: 'Run "xyz" does not exist.',
+    });
   });
 
   it("closes the stream when unmounted", async () => {
