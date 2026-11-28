@@ -7,6 +7,7 @@
  * and the briefcase are on the scoreboard, not here. The reveal of the most recent resolved round plays with Reveal. A value
  * that the viewer may not see carries the hidden mark, and so does a value that the spectator sees and the players may not
  * (see Game1Access.marks). A legend explains the marks. The reply form is not here: GameLayout shows it above the panel.
+ * The medal market (see MarketPanel.tsx) is the second panel of the Game 4 tab, under this one, from the start of its window.
  */
 
 import { useId } from "react";
@@ -18,6 +19,7 @@ import { type Cell, accessOf } from "../game1/model.js";
 import { hasStarted } from "../model.js";
 import { Reveal } from "../Reveal.js";
 import type { RoundStatus } from "../rounds.js";
+import { MarketPanel } from "./MarketPanel.js";
 import {
   type CardCell,
   GAME4_ROUNDS,
@@ -299,35 +301,38 @@ export function Game4Panel({ run }: Game4PanelProps) {
   const anyMark = [table, openRow].some((row) => row !== undefined && rowHasMark(row));
 
   return (
-    <section className="game4" aria-labelledby={headingId}>
-      <h2 id={headingId} className="game-heading">
-        Pick a prize
-      </h2>
-      <p className="game4-note">{RULES_NOTE}</p>
-      {table === undefined ? (
-        <p className="game4-empty">No round has started yet.</p>
-      ) : (
-        <TableRound row={table} names={names} />
-      )}
-      {openRow !== undefined && <SeatsLine row={openRow} names={names} />}
-      <p className="game4-clean">
-        <span className="facts-label">Clean sweep</span> {cleanSweepText(rows)}
-      </p>
-      <Ledger rows={rows} names={names} />
-      {anyMark && (
-        <p className="game4-legend">
-          <HiddenValue compact />
-          <span>{access.viewer === null ? SPECTATOR_LEGEND : PLAYER_LEGEND}</span>
+    <>
+      <section className="game4" aria-labelledby={headingId}>
+        <h2 id={headingId} className="game-heading">
+          Pick a prize
+        </h2>
+        <p className="game4-note">{RULES_NOTE}</p>
+        {table === undefined ? (
+          <p className="game4-empty">No round has started yet.</p>
+        ) : (
+          <TableRound row={table} names={names} />
+        )}
+        {openRow !== undefined && <SeatsLine row={openRow} names={names} />}
+        <p className="game4-clean">
+          <span className="facts-label">Clean sweep</span> {cleanSweepText(rows)}
         </p>
-      )}
-      {latest !== undefined && reveal !== null && (
-        <div className="game4-draws">
-          <section className="game4-draw" aria-label={`Round ${latest.round} reveal`}>
-            <h3 className="game4-draw-title">Round {latest.round} reveal</h3>
-            <Reveal id={reveal.id} items={reveal.items} result={reveal.result} names={names} />
-          </section>
-        </div>
-      )}
-    </section>
+        <Ledger rows={rows} names={names} />
+        {anyMark && (
+          <p className="game4-legend">
+            <HiddenValue compact />
+            <span>{access.viewer === null ? SPECTATOR_LEGEND : PLAYER_LEGEND}</span>
+          </p>
+        )}
+        {latest !== undefined && reveal !== null && (
+          <div className="game4-draws">
+            <section className="game4-draw" aria-label={`Round ${latest.round} reveal`}>
+              <h3 className="game4-draw-title">Round {latest.round} reveal</h3>
+              <Reveal id={reveal.id} items={reveal.items} result={reveal.result} names={names} />
+            </section>
+          </div>
+        )}
+      </section>
+      <MarketPanel run={run} />
+    </>
   );
 }

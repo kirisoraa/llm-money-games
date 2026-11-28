@@ -12,6 +12,7 @@ import {
   SEAT_2_ROUNDS,
   game4Run,
 } from "./__fixtures__/cards.js";
+import { MARKET_LOG } from "./__fixtures__/market.js";
 import { Game4Panel } from "./Game4Panel.js";
 
 beforeEach(() => {
@@ -328,5 +329,31 @@ describe("Game4Panel: a clash and an unpicked card", () => {
     expect(result?.textContent).toContain("A ($250) clashes: nobody gets it.");
     expect(result?.textContent).toContain("B ($100) is unclaimed.");
     expect(result?.textContent).toContain("Not a clean sweep.");
+  });
+});
+
+describe("Game4Panel: the medal market", () => {
+  it("shows the medal market under the Game 4 panel once the market has started", () => {
+    const { container } = render(
+      <Game4Panel
+        run={game4Run({
+          view: { kind: "spectator" },
+          rounds: RESOLVED_ROUNDS,
+          phase: { game: "market", round: null, discussion: null },
+          log: MARKET_LOG,
+        })}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Pick a prize" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Medal market" })).toBeTruthy();
+    expect(container.querySelectorAll(".market-line")).toHaveLength(4);
+  });
+
+  it("shows no medal market while the game is still before the market", () => {
+    const { container } = render(
+      <Game4Panel run={game4Run({ view: { kind: "spectator" }, rounds: ALL_ROUNDS })} />,
+    );
+    expect(container.querySelector(".market")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Medal market" })).toBeNull();
   });
 });

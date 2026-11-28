@@ -199,6 +199,21 @@ const FIXTURES: readonly FixtureSpec[] = [
     invalidReply: false,
   },
   {
+    // The market ends with a tie on medals between Seats 2 and 3, and the banked money decides the holder. The run is paused
+    // at the start of Game 5, so the Game 4 tab shows the finished market, its standings and its tie-break.
+    id: "fixture-briefcase",
+    setup: setupOf("fixture-briefcase-seed-18", SPECTATOR, []),
+    play: {
+      kind: "until",
+      test: (state) =>
+        state.phase.game === "game5" &&
+        state.games.briefcaseAward !== null &&
+        state.games.briefcaseAward.tiedOnMedals.length > 0,
+    },
+    status: "paused",
+    invalidReply: false,
+  },
+  {
     // The seed is one where the holder proposes, rather than taking the car, so a vote follows.
     id: "fixture-game5",
     setup: setupOf("fixture-game5-seed-g", SPECTATOR, []),
