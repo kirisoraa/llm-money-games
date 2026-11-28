@@ -67,3 +67,13 @@ This document describes the look of the web app in `src/web`. The app is a TV ga
 7.1 `tokens.css` holds the colours, the font families, the type scale, the spacing scale, the border widths, the focus ring, the hatch step, the content width and the motion durations.
 
 7.2 A value outside `tokens.css` is a mistake. Add a token to `tokens.css` and refer to it with `var()`. A grep for hex colours in `.ts` and `.tsx` files under `src/web` must find none.
+
+## 8. Review
+
+8.1 Every UI ticket must run `npm run fixtures && npm run screenshots` and inspect the images before the commit. The worker opens at least two of them and checks that they show the app shell.
+
+8.2 `npm run fixtures` writes nine deterministic runs to `RUNS_DIR` (default `runs/`), named `fixture-*`. They stop in these states: `fixture-setup` (not started), `fixture-game1` (Game 1 round 2 discussion), `fixture-game2` (Game 2 round 3 after the reveal), `fixture-game3` (Game 3 round 2 discussion), `fixture-game4` (Game 4 round 2 discussion, with LLM-like seats whose reasoning is long on some turns), `fixture-market` (market window), `fixture-game5` (Game 5 vote after one proposal), `fixture-finished` and `fixture-error` (an LLM seat whose rejected replies used up the retries). The same code always writes the same records.
+
+8.3 `npm run screenshots` builds the web app, serves the fixtures and saves a full-page PNG for every tab of every fixture, in the light and the dark theme, at widths 1366 and 1920. The files go to `artifacts/screenshots/<fixture>-<tab>-<theme>-<width>.png`. Every fixture shows the spectator view, except `fixture-game3`, which shows the player view of Seat 3.
+
+8.4 The fixtures and the screenshots are not committed. `runs/` and `artifacts/` are ignored by git.
