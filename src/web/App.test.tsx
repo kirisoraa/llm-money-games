@@ -55,7 +55,7 @@ function projection(
       medals: [0, 0, 0, 0, 0],
       briefcase: 500000,
       game3Stacks: null,
-      games: { game1: [], game2: [], briefcaseAward: null, game5: null },
+      games: { game1: [], game2: [], game4: [], briefcaseAward: null, game5: null },
       pending: null,
       pendingSeat: null,
     },
@@ -137,6 +137,18 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "No run selected" })).toBeTruthy();
     expect(selectedTabName()).toBe("Setup");
     expect(await screen.findByRole("button", { name: /abc/ })).toBeTruthy();
+  });
+
+  it("shows the Game 4 panel in the Game 4 tab, which is the tab of the market too", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("market"));
+    render(<App />);
+
+    expect(
+      await screen.findByRole("tab", { name: "Game 4 Pick a prize", selected: true }),
+    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Pick a prize" })).toBeTruthy();
+    expect(screen.getByText("No round has started yet.")).toBeTruthy();
   });
 
   it("shows the tab of the current phase when a run is loaded", async () => {

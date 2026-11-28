@@ -70,15 +70,26 @@ function buildWeb(): void {
 
 /**
  * Checks that every fixture run is in the runs folder, and returns the current game of each run (its phase). Throws and
- * names the missing ones otherwise.
+ * names the missing ones otherwise. A fixture whose record is damaged is named as damaged, with the store's error, so the
+ * fix is not sent to a fixture that is merely absent.
  */
 async function checkFixtures(runsDir: string): Promise<Map<string, GameId>> {
   const store = new RunStore(runsDir);
   const phases = new Map<string, GameId>();
+  const damaged = new Map<string, string>();
   for (const summary of await store.list()) {
     if ("phase" in summary) {
       phases.set(summary.id, summary.phase.game);
+    } else if (summary.status === "damaged") {
+      damaged.set(summary.id, summary.error);
     }
+  }
+  const broken = FIXTURE_IDS.filter((id) => damaged.has(id));
+  if (broken.length > 0) {
+    const details = broken.map((id) => `${id} (${damaged.get(id) ?? "unknown error"})`);
+    throw new Error(
+      `The fixture runs are damaged in ${runsDir}: ${details.join("; ")}. Run npm run fixtures again to rewrite them.`,
+    );
   }
   const missing = FIXTURE_IDS.filter((id) => !phases.has(id));
   if (missing.length > 0) {

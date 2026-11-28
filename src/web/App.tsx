@@ -17,6 +17,7 @@ import { GameLayout } from "./game/GameLayout.js";
 import { Game1Panel } from "./game/game1/Game1Panel.js";
 import { Game2Panel } from "./game/game2/Game2Panel.js";
 import { Game3Panel } from "./game/game3/Game3Panel.js";
+import { Game4Panel } from "./game/game4/Game4Panel.js";
 import { useRunSelection } from "./runHash.js";
 import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
@@ -37,6 +38,8 @@ function visualOf(tab: TabId, run: RunView | null): ReactNode {
       return <Game2Panel run={run} />;
     case "game3":
       return <Game3Panel run={run} />;
+    case "game4":
+      return <Game4Panel run={run} />;
     default:
       return null;
   }
