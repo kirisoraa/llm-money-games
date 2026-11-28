@@ -14,6 +14,7 @@ import type { LogEntry } from "../../../engine/types.js";
 import type { Game1RoundView } from "../../../engine/view.js";
 import type { RunView } from "../../../run/projection.js";
 import { formatMoney, seatName } from "../../format.js";
+import { marking } from "../rounds.js";
 
 /** The rounds of Game 1 (see RULES.md, section 4.1). */
 export const GAME1_ROUNDS = 3;
@@ -107,14 +108,6 @@ function winnerKnown(record: Game1RoundView, access: Game1Access): boolean {
  */
 function winnerMarked(record: Game1RoundView, access: Game1Access): boolean {
   return access.marks && record.round !== GAME1_ROUNDS;
-}
-
-/** Marks a value or a label when the spectator sees what the players may not. A hidden cell has no mark. */
-function marking<T>(cell: Cell<T>, marked: boolean): Cell<T> {
-  if (!marked || cell.kind === "hidden") {
-    return cell;
-  }
-  return { ...cell, marked: true };
 }
 
 /** The open round's view of one seat's box: whether the seat has submitted in the round (see submittedIn). */

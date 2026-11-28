@@ -16,6 +16,7 @@ import type { Game2RoundView } from "../../../engine/view.js";
 import type { RunView } from "../../../run/projection.js";
 import { formatMoney, seatName } from "../../format.js";
 import { type Cell, type Game1Access } from "../game1/model.js";
+import { type RoundStatus, cellHasMark, revealEntryOf, roundStatusOf } from "../rounds.js";
 
 /** The rounds of Game 2 (see RULES.md, section 5.1). */
 export const GAME2_ROUNDS = 3;
@@ -46,7 +47,7 @@ export interface NumberCell {
 /** One round of the grid, as the viewer may see it. */
 export interface Game2Row {
   round: number;
-  status: "not-started" | "in-progress" | "not-drawn" | "drawn";
+  status: RoundStatus;
   /** The multiplier of the round. It is public (see DEFAULT_RULES). */
   multiplier: Cents;
   /** The winner, or null when nobody won. Public to every viewer. */
@@ -91,18 +92,6 @@ function submittedIn(run: RunView, round: number, seat: Seat): boolean {
       entry.body.type === "submitted" &&
       entry.body.seat === seat,
   );
-}
-
-/**
- * The status of a round that has a record. An unresolved round is in progress while the run is at that round of Game 2,
- * and not drawn otherwise.
- */
-function statusOf(run: RunView, record: Game2RoundView): Game2Row["status"] {
-  if (record.resolved) {
-    return "drawn";
-  }
-  const { game, round } = run.game.phase;
-  return game === "game2" && round === record.round ? "in-progress" : "not-drawn";
 }
 
 /**
@@ -158,7 +147,7 @@ export function game2Row(run: RunView, round: number, access: Game1Access): Game
   }
   return {
     round,
-    status: statusOf(run, record),
+    status: roundStatusOf(run, "game2", round, record.resolved),
     multiplier,
     winner: record.winner,
     winningNumber: record.winningNumber,
@@ -194,12 +183,7 @@ export function outcomeOf(
 
 /** True when a row shows the hidden mark in some cell: a pick the viewer may not see, or a pick the spectator marks. */
 export function rowHasMark(row: Game2Row): boolean {
-  return row.submissions.some(({ pick }) => {
-    if (pick.kind === "hidden") {
-      return true;
-    }
-    return pick.kind === "value" && pick.marked === true;
-  });
+  return row.submissions.some(({ pick }) => cellHasMark(pick));
 }
 
 /**
@@ -215,13 +199,7 @@ export function revealPlayOf(
   if (record === undefined || !record.resolved) {
     return null;
   }
-  const entry = run.game.log.find(
-    (candidate) =>
-      candidate.game === "game2" &&
-      candidate.round === round &&
-      candidate.body.type === "gm" &&
-      candidate.body.tag === "reveal",
-  );
+  const entry = revealEntryOf(run, "game2", round);
   if (entry === undefined) {
     return null;
   }

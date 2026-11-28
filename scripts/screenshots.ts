@@ -4,7 +4,9 @@
  * `npm run fixtures` writes the fixtures), and saves a PNG for every tab of every fixture, in the light and the
  * dark theme, at widths 1366 and 1920. The files go to artifacts/screenshots/<fixture>-<tab>-<theme>-<width>.png.
  * Each fixture also gets one player view, the view of Seat 2 that the URL hash names (`#run=<id>&view=seat-2`), at
- * the tab of its phase: artifacts/screenshots/<fixture>-player-seat-2-<theme>-<width>.png.
+ * the tab of its phase: artifacts/screenshots/<fixture>-player-seat-2-<theme>-<width>.png. It gets one spectator view
+ * too, the view that the URL hash names as `#run=<id>&view=spectator`, at the tab of its current game only:
+ * artifacts/screenshots/<fixture>-spectator-<tab>-<theme>-<width>.png.
  *
  * The browser is the one named by PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, else a system Chromium found at a known
  * path, else the browser that Playwright has installed. The screenshots use localhost, which the server's Host
@@ -16,10 +18,11 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "@playwright/test";
+import type { GameId } from "../src/engine/types.js";
 import { llamacppProvider } from "../src/players/llm/llamacpp.js";
 import { startServer } from "../src/server/main.js";
 import { RunStore } from "../src/run/store.js";
-import { TABS } from "../src/web/tabs.js";
+import { TABS, type TabDef, tabForPhase } from "../src/web/tabs.js";
 import { FIXTURE_IDS } from "./make-fixtures.js";
 
 /** The widths and themes of the screenshots. The theme comes from the emulated colour scheme. */
@@ -29,6 +32,8 @@ const VIEWPORT_HEIGHT = 900;
 const OUT_DIR = "artifacts/screenshots";
 /** The view of the player-view screenshot, which the URL hash names (see openRun). */
 const PLAYER_VIEW = "seat-2";
+/** The view of the spectator screenshot, which the URL hash names (see openRun). */
+const SPECTATOR_VIEW = "spectator";
 /**
  * The fixture in which a person must reply. Its record is saved as waiting for the person, but the controller loads a
  * waiting record as paused (see load in src/run/controller.ts), so its form would show disabled. See answerAsWaiting.
@@ -63,16 +68,36 @@ function buildWeb(): void {
   }
 }
 
-/** Checks that every fixture run is in the runs folder. Throws and names the missing ones otherwise. */
-async function checkFixtures(runsDir: string): Promise<void> {
+/**
+ * Checks that every fixture run is in the runs folder, and returns the current game of each run (its phase). Throws and
+ * names the missing ones otherwise.
+ */
+async function checkFixtures(runsDir: string): Promise<Map<string, GameId>> {
   const store = new RunStore(runsDir);
-  const present = new Set((await store.list()).map((summary) => summary.id));
-  const missing = FIXTURE_IDS.filter((id) => !present.has(id));
+  const phases = new Map<string, GameId>();
+  for (const summary of await store.list()) {
+    if ("phase" in summary) {
+      phases.set(summary.id, summary.phase.game);
+    }
+  }
+  const missing = FIXTURE_IDS.filter((id) => !phases.has(id));
   if (missing.length > 0) {
     throw new Error(
       `The fixture runs are missing from ${runsDir}: ${missing.join(", ")}. Run npm run fixtures first.`,
     );
   }
+  return phases;
+}
+
+/** The tab that the app shows for the current game of a fixture (see tabForPhase). Throws when there is none. */
+function currentTabOf(phases: ReadonlyMap<string, GameId>, fixture: string): TabDef {
+  const game = phases.get(fixture);
+  const tab =
+    game === undefined ? undefined : TABS.find((candidate) => candidate.id === tabForPhase(game));
+  if (tab === undefined) {
+    throw new Error(`The fixture ${fixture} has no tab for its current game.`);
+  }
+  return tab;
 }
 
 /**
@@ -140,7 +165,7 @@ async function sidewaysOverflow(page: Page): Promise<number> {
 
 async function main(): Promise<void> {
   const runsDir = resolve(process.env.RUNS_DIR?.trim() || "runs");
-  await checkFixtures(runsDir);
+  const phases = await checkFixtures(runsDir);
   buildWeb();
   const webDir = resolve(WEB_DIR);
   if (!existsSync(join(webDir, "index.html"))) {
@@ -216,6 +241,31 @@ async function main(): Promise<void> {
               }
             } finally {
               await playerPage.close();
+            }
+
+            // One spectator view per fixture, on the tab of its current game only.
+            const spectatorPage = await context.newPage();
+            spectatorPage.on("pageerror", (error) =>
+              pageErrors.push(`${fixture}: ${error.message}`),
+            );
+            try {
+              await openRun(spectatorPage, base, fixture, SPECTATOR_VIEW);
+              const tab = currentTabOf(phases, fixture);
+              await spectatorPage.getByRole("tab", { name: tab.label, exact: true }).click();
+              await finishReveals(spectatorPage);
+              const file = join(outDir, `${fixture}-spectator-${tab.id}-${theme}-${width}.png`);
+              await spectatorPage.screenshot({
+                path: file,
+                fullPage: true,
+                animations: "disabled",
+              });
+              saved += 1;
+              const overflow = await sidewaysOverflow(spectatorPage);
+              if (overflow > 0) {
+                overflows.push(`${fixture} spectator ${tab.id} ${theme} ${width}: ${overflow} px`);
+              }
+            } finally {
+              await spectatorPage.close();
             }
           }
         } finally {
