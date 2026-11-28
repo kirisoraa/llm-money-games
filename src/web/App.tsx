@@ -13,6 +13,7 @@ import { ViewSwitch } from "./components/ViewSwitch.js";
 import { isLiveStatus, statusLabel } from "./format.js";
 import { Announcer } from "./game/Announcer.js";
 import { GameLayout } from "./game/GameLayout.js";
+import { Game1Panel } from "./game/game1/Game1Panel.js";
 import { useRunSelection } from "./runHash.js";
 import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
@@ -117,7 +118,13 @@ export function App() {
                 onSelectRun={selection.selectRun}
               />
             ) : (
-              <GameLayout tab={tab.id} run={run} loading={loading} error={error} />
+              <GameLayout
+                tab={tab.id}
+                run={run}
+                loading={loading}
+                error={error}
+                visual={tab.id === "game1" && run !== null ? <Game1Panel run={run} /> : null}
+              />
             )}
           </section>
         ))}

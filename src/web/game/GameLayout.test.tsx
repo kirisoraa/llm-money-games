@@ -61,6 +61,15 @@ describe("GameLayout", () => {
     expect(screen.getByText("Nothing has been said or done in this game yet.")).toBeTruthy();
   });
 
+  it("puts the game's own view in the visualisation slot, and leaves the slot empty without one", () => {
+    const { container, rerender } = render(
+      <GameLayout tab="game1" run={runOf()} visual={<p>The draw view</p>} />,
+    );
+    expect(container.querySelector(".game-visual")?.textContent).toBe("The draw view");
+    rerender(<GameLayout tab="game1" run={runOf()} />);
+    expect(container.querySelector(".game-visual")?.childNodes).toHaveLength(0);
+  });
+
   it("places the top band, the visualisation and the side as the three areas of the game grid, in that order", () => {
     const { container } = render(<GameLayout tab="game1" run={runOf()} />);
     const areas = Array.from(container.querySelector(".game")?.children ?? []).map(

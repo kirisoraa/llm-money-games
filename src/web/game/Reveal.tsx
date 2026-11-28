@@ -29,8 +29,8 @@ export interface RevealProps {
   id: string;
   /** The items in the order they are shown, one after another. */
   items: readonly RevealItem[];
-  /** The result line, shown last. */
-  result: string;
+  /** The result line, shown last. A node, so that a caller can put a mark in front of the text. */
+  result: ReactNode;
   /** The names of the players, for the seat labels. */
   names: readonly string[];
 }
@@ -214,8 +214,9 @@ function RevealSequence({ id, items, result, names }: RevealProps) {
     }
   }, [done]);
 
+  // data-complete turns the item fade off: a complete reveal shows its items at once (see game.css).
   return (
-    <div ref={containerRef} className="reveal">
+    <div ref={containerRef} className="reveal" data-complete={done ? "true" : undefined}>
       {done ? null : (
         <div className="reveal-actions">
           <button type="button" className="button" onClick={() => skip(true)}>

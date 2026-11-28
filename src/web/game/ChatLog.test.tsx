@@ -117,7 +117,10 @@ describe("ChatLog", () => {
     render(<ChatLog run={runOf({ log, view: { kind: "player", seat: 0 } })} games={games} />);
     expect(screen.queryByRole("img", { name: HIDDEN_LABEL })).toBeNull();
     expect(screen.queryByText(HIDDEN_LABEL)).toBeNull();
-    expect(screen.getByText("Private · Seat 1 · Ann")).toBeTruthy();
+    // A seat's own entry that is not a gamemaster line says that only the seat sees it.
+    expect(screen.getByText("Only you see this")).toBeTruthy();
+    expect(screen.queryByText("To you")).toBeNull();
+    expect(screen.queryByText(/^Private/)).toBeNull();
   });
 
   it("puts the compact mark first in its entry, on the line of the seat label, and lets it take the focus", () => {
@@ -332,9 +335,29 @@ describe("ChatLog: the recipients of a gamemaster entry", () => {
     const { container } = render(<ChatLog run={run} games={games} />);
 
     expect(gamemasterLine(container).textContent).toBe(`Gamemaster to Seat 2 · Ben ${boxEmpty}`);
+    // The recipients are the only label, so the Private label does not repeat them.
+    expect(screen.queryByText(/^Private/)).toBeNull();
   });
 
-  it("leaves the recipients out of a seat's own entry while the run goes on, since the seat sees only its own", () => {
+  it("keeps the Private label with the names of a finished run's private entry that is not a gamemaster line", () => {
+    const run = runOf({
+      finished: true,
+      view: { kind: "player", seat: 0 },
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "choice", seat: 1, choice: { kind: "tickets", tickets: 4 } },
+          { audience: { kind: "seats", seats: [1] } },
+        ),
+      ],
+    });
+    render(<ChatLog run={run} games={games} />);
+
+    expect(screen.getByText("Private · Seat 2 · Ben")).toBeTruthy();
+  });
+
+  it("says to you after the gamemaster label of a seat's own entry while the run goes on, and names no recipients", () => {
     const run = runOf({
       view: { kind: "player", seat: 1 },
       log: [
@@ -348,8 +371,65 @@ describe("ChatLog: the recipients of a gamemaster entry", () => {
     });
     const { container } = render(<ChatLog run={run} games={games} />);
 
-    expect(gamemasterLine(container).textContent).toBe(`Gamemaster ${boxEmpty}`);
-    expect(screen.getByText("Private · Seat 2 · Ben")).toBeTruthy();
+    expect(gamemasterLine(container).textContent).toBe(`Gamemaster to you ${boxEmpty}`);
+    expect(screen.queryByText(/^Private/)).toBeNull();
+    expect(screen.queryByText(/Seat 2 · Ben/)).toBeNull();
+  });
+
+  it("names the other recipients after to you, for a seat that shares a gamemaster entry while the run goes on", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 1 },
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "gm", text: boxEmpty, tag: "result" },
+          { audience: { kind: "seats", seats: [1, 3] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(gamemasterLine(container).textContent).toBe(
+      `Gamemaster to you, Seat 4 · Dee ${boxEmpty}`,
+    );
+    expect(screen.queryByText(/^Private/)).toBeNull();
+  });
+
+  it("labels a seat's own entry that is not a gamemaster line as only the seat sees it, without to you", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 1 },
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "choice", seat: 1, choice: { kind: "tickets", tickets: 4 } },
+          { audience: { kind: "seats", seats: [1] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(screen.getByText("Only you see this")).toBeTruthy();
+    expect(container.textContent).not.toContain("to you");
+  });
+
+  it("names the other seats that share a seat's private entry that is not a gamemaster line", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 1 },
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "message", seat: 3, text: "Let us split it." },
+          { audience: { kind: "seats", seats: [1, 3] } },
+        ),
+      ],
+    });
+    render(<ChatLog run={run} games={games} />);
+
+    expect(screen.getByText("Only you and Seat 4 · Dee see this")).toBeTruthy();
+    expect(screen.queryByText("Only you see this")).toBeNull();
   });
 
   it("adds no recipients to a public gamemaster entry", () => {

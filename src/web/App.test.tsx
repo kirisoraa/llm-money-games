@@ -55,7 +55,7 @@ function projection(
       medals: [0, 0, 0, 0, 0],
       briefcase: 500000,
       game3Stacks: null,
-      games: { briefcaseAward: null, game5: null },
+      games: { game1: [], briefcaseAward: null, game5: null },
       pending: null,
       pendingSeat: null,
     },

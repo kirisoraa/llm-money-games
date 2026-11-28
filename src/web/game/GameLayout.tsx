@@ -1,12 +1,14 @@
 /**
  * The layout of a game tab. The phase banner comes first. While a person must reply in this tab, the person's reply form
  * sits directly under it, so the form is in view without scrolling. Then the controls and the scoreboard, then the
- * visualisation slot, which the game views fill later and which is empty for now. The chat and reasoning are the side.
+ * visualisation slot, which holds the game's own view (the prop `visual`, empty for a game without one yet). The chat and
+ * reasoning are the side.
  * From 90rem the banner, the scoreboard and the visualisation form a left column, and the side is a full-height column
  * beside it (see game.css). Before a game starts, the tab says so. With no projection on screen, the tab says that a run
  * is loading, that it could not be loaded, or that no run is open.
  */
 
+import type { ReactNode } from "react";
 import type { RunView } from "../../run/projection.js";
 import { ChatLog } from "./ChatLog.js";
 import { HumanTurnForm } from "./HumanTurnForm.js";
@@ -22,9 +24,17 @@ interface GameLayoutProps {
   loading?: boolean;
   /** The message of the failed load of the selected run, or null. */
   error?: string | null;
+  /** The game's view for the visualisation slot, or nothing while the tab has none. */
+  visual?: ReactNode;
 }
 
-export function GameLayout({ tab, run, loading = false, error = null }: GameLayoutProps) {
+export function GameLayout({
+  tab,
+  run,
+  loading = false,
+  error = null,
+  visual = null,
+}: GameLayoutProps) {
   if (run === null) {
     // The app shows the load's message at the top, so this state names the failure without another alert role.
     if (error !== null) {
@@ -79,7 +89,9 @@ export function GameLayout({ tab, run, loading = false, error = null }: GameLayo
             {run.status === "idle" ? " Start the run in the Setup tab." : ""}
           </p>
         )}
-        <div className="game-visual" data-game-tab={tab} />
+        <div className="game-visual" data-game-tab={tab}>
+          {visual}
+        </div>
       </div>
       <aside className="game-side">
         <ChatLog run={run} games={games} />

@@ -89,6 +89,21 @@ describe("Reveal", () => {
     expect(container.querySelector('[aria-live="polite"]')).toBeNull();
   });
 
+  it("marks the reveal complete only when every step is shown, which turns the item fade off", () => {
+    const { container } = renderReveal();
+    expect(container.querySelector(".reveal")?.hasAttribute("data-complete")).toBe(false);
+    advance(STEP_MS * 3);
+    expect(container.querySelector(".reveal")?.hasAttribute("data-complete")).toBe(false);
+    advance(STEP_MS);
+    expect(container.querySelector(".reveal")?.getAttribute("data-complete")).toBe("true");
+  });
+
+  it("a skipped reveal is complete at once, so its items do not fade in", () => {
+    const { container } = renderReveal();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(container.querySelector(".reveal")?.getAttribute("data-complete")).toBe("true");
+  });
+
   it("shows each seat with its name", () => {
     const { container } = renderReveal();
     advance(STEP_MS);

@@ -62,22 +62,28 @@ function choiceText(body: Extract<LogBody, { type: "choice" }>): string {
 
 /**
  * The label of a gamemaster entry. An entry with seats as its audience names them after the label, with their colours,
- * when the viewer may see who the recipients are (see EntryRow). Otherwise the label stands alone.
+ * when the viewer may see who the recipients are (see EntryRow). A seat that reads its own private entry while the run
+ * goes on sees "to you" after the label, then the other recipients of the entry, if there are any. Otherwise the label
+ * stands alone.
  */
 function GamemasterLabel({
   recipients,
   names,
+  toYou,
 }: {
   recipients: readonly Seat[] | null;
   names: readonly string[];
+  toYou: boolean;
 }) {
+  const named = recipients ?? [];
   return (
     <>
       <span className="log-label">Gamemaster</span>
-      {recipients !== null && recipients.length > 0 && (
+      {toYou && " to you"}
+      {named.length > 0 && (
         <>
-          {" to "}
-          {recipients.map((seat, index) => (
+          {toYou ? ", " : " to "}
+          {named.map((seat, index) => (
             <Fragment key={seat}>
               {index > 0 && ", "}
               <SeatLabel seat={seat} names={names} />
@@ -97,23 +103,25 @@ function RulesText({
   text,
   recipients,
   names,
+  toYou,
 }: {
   text: string;
   recipients: readonly Seat[] | null;
   names: readonly string[];
+  toYou: boolean;
 }) {
   const { first, rest } = splitFirstSentence(text);
   if (rest === "") {
     return (
       <p className="log-text">
-        <GamemasterLabel recipients={recipients} names={names} /> {text}
+        <GamemasterLabel recipients={recipients} names={names} toYou={toYou} /> {text}
       </p>
     );
   }
   return (
     <div className="log-rules">
       <p className="log-text">
-        <GamemasterLabel recipients={recipients} names={names} /> {first}
+        <GamemasterLabel recipients={recipients} names={names} toYou={toYou} /> {first}
       </p>
       <details className="rules-full">
         <summary>Show the full rules</summary>
@@ -131,18 +139,20 @@ function EntryBody({
   body,
   names,
   recipients,
+  toYou,
 }: {
   body: LogBody;
   names: readonly string[];
   recipients: readonly Seat[] | null;
+  toYou: boolean;
 }) {
   switch (body.type) {
     case "gm":
       return body.tag === "rules" ? (
-        <RulesText text={body.text} recipients={recipients} names={names} />
+        <RulesText text={body.text} recipients={recipients} names={names} toYou={toYou} />
       ) : (
         <p className="log-text">
-          <GamemasterLabel recipients={recipients} names={names} /> {body.text}
+          <GamemasterLabel recipients={recipients} names={names} toYou={toYou} /> {body.text}
         </p>
       );
     case "message":
@@ -211,24 +221,47 @@ function EntryBody({
 /**
  * One log entry. A private entry is marked: for the spectator, the compact mark sits before the first line, on the same
  * line as the seat label; for a seat, the entry says who may see it. The recipients of a gamemaster entry are shown to the
- * spectator and in a finished run (`showRecipients`). A seat in a run that is still going sees only its own entries, so
- * the entry needs no names there.
+ * spectator and in a finished run (`showRecipients`). A seat in a run that is still going sees only the entries that
+ * name it, and it names only the other recipients of those entries ("you" is its own seat).
  */
 function EntryRow({
   entry,
   names,
   spectator,
+  viewer,
   showRecipients,
 }: {
   entry: LogEntry;
   names: readonly string[];
   spectator: boolean;
+  viewer: Seat | null;
   showRecipients: boolean;
 }) {
   const isPrivate = entry.audience.kind !== "public";
   const marked = isPrivate && spectator;
-  const recipients =
-    showRecipients && entry.audience.kind === "seats" ? entry.audience.seats : null;
+  // A seat reads its own private entries as addressed to it while the run goes on. A finished run names the recipients.
+  const toYou = isPrivate && !spectator && !showRecipients;
+  // The seats that a gamemaster line names. A finished run and the spectator name every recipient. A seat that reads its
+  // own entry while the run goes on names the other recipients, because "you" is its own seat.
+  const seats = entry.audience.kind === "seats" ? entry.audience.seats : null;
+  let recipients: readonly Seat[] | null = null;
+  if (showRecipients) {
+    recipients = seats;
+  } else if (toYou && seats !== null) {
+    recipients = seats.filter((seat) => seat !== viewer);
+  }
+  // A gamemaster line that names its recipients, or says "to you", carries the label itself, so no separate label follows.
+  const labelInLine = entry.body.type === "gm" && (recipients !== null || toYou);
+  const labelShown = isPrivate && !spectator && !labelInLine;
+  // A seat's own entry that is not a gamemaster line says so: only the seat sees it while the run goes on. An entry that
+  // other seats share, such as a Game 5 discussion, names them, because the seat is not the only one who sees it.
+  const privateLabel = toYou
+    ? onlyYouLabel(recipients, names)
+    : `Private${
+        entry.audience.kind === "seats"
+          ? ` · ${entry.audience.seats.map((seat) => seatName(seat, names)).join(", ")}`
+          : ""
+      }`;
   let classes = "chat-item";
   if (isPrivate) {
     classes += " chat-item--private";
@@ -240,18 +273,22 @@ function EntryRow({
     <li className={classes} data-entry-type={entry.body.type}>
       {marked && <HiddenValue compact focusable />}
       <div className="chat-entry">
-        {isPrivate && !spectator && (
-          <span className="log-label">
-            Private
-            {entry.audience.kind === "seats"
-              ? ` · ${entry.audience.seats.map((seat) => seatName(seat, names)).join(", ")}`
-              : ""}
-          </span>
-        )}
-        <EntryBody body={entry.body} names={names} recipients={recipients} />
+        {labelShown && <span className="log-label">{privateLabel}</span>}
+        <EntryBody body={entry.body} names={names} recipients={recipients} toYou={toYou} />
       </div>
     </li>
   );
+}
+
+/**
+ * The label of a seat's own private entry that is not a gamemaster line, while the run goes on. The seat is the only one
+ * who sees it, unless other seats share it, which the label then names.
+ */
+function onlyYouLabel(others: readonly Seat[] | null, names: readonly string[]): string {
+  if (others === null || others.length === 0) {
+    return "Only you see this";
+  }
+  return `Only you and ${others.map((seat) => seatName(seat, names)).join(", ")} see this`;
 }
 
 /** The reasoning of one attempt, collapsed under its turn. The summary is the control, so Enter and Space open it. */
@@ -284,6 +321,7 @@ export function ChatLog({ run, games }: ChatLogProps) {
   const [atEnd, setAtEnd] = useState(true);
   const items: ChatItem[] = chatItems(run, games);
   const spectator = run.view.kind === "spectator";
+  const viewer = run.view.kind === "player" ? run.view.seat : null;
   // The spectator sees everything, and every viewer sees everything once the run is finished (see projection.ts).
   const showRecipients = spectator || run.game.finished;
   const names = run.game.names;
@@ -352,6 +390,7 @@ export function ChatLog({ run, games }: ChatLogProps) {
                   entry={item.entry}
                   names={names}
                   spectator={spectator}
+                  viewer={viewer}
                   showRecipients={showRecipients}
                 />
               ) : (

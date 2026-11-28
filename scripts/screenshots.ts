@@ -113,6 +113,24 @@ async function answerAsWaiting(page: Page, id: string): Promise<void> {
   );
 }
 
+/**
+ * Lets every reveal on the page finish before a capture, so the screenshot shows the completed state and not a reveal in
+ * the middle (see Reveal.tsx). Escape skips a reveal when focus is inside it or on the body, so the focus moves to the
+ * body first. The wait is bounded by the reveal's own limit (2.5 seconds), and a reveal that is still running after
+ * the wait fails the capture. A skipped reveal moves the focus to its result, so the focus is moved back to the body
+ * after the wait, and the result carries no focus ring in the capture.
+ */
+async function finishReveals(page: Page): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => document.querySelector('.reveal:not([data-complete="true"])') === null,
+    undefined,
+    { timeout: 3000 },
+  );
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 /** The width of the page beyond the window, in pixels. Zero means the page does not scroll sideways. */
 async function sidewaysOverflow(page: Page): Promise<number> {
   return page.evaluate(
@@ -165,6 +183,7 @@ async function main(): Promise<void> {
               await openRun(page, base, fixture);
               for (const tab of TABS) {
                 await page.getByRole("tab", { name: tab.label, exact: true }).click();
+                await finishReveals(page);
                 const file = join(outDir, `${fixture}-${tab.id}-${theme}-${width}.png`);
                 await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
                 saved += 1;
@@ -185,6 +204,7 @@ async function main(): Promise<void> {
                 await answerAsWaiting(playerPage, fixture);
               }
               await openRun(playerPage, base, fixture, PLAYER_VIEW);
+              await finishReveals(playerPage);
               const file = join(outDir, `${fixture}-player-${PLAYER_VIEW}-${theme}-${width}.png`);
               await playerPage.screenshot({ path: file, fullPage: true, animations: "disabled" });
               saved += 1;
