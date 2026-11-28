@@ -3,9 +3,13 @@
  * seat marked by a rule in its colour, and no rounded corners or shadows. Every value is a token from tokens.css.
  */
 
+/* The Setup content keeps its own narrower inner width, centred in the wide tab (see app.css). */
 .setup {
   display: grid;
   gap: var(--space-8);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  width: 100%;
 }
 
 .setup-section {

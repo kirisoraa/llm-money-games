@@ -1,0 +1,237 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { HIDDEN_LABEL } from "../format.js";
+import { entry, runOf, turn } from "./__fixtures__/runView.js";
+import { ChatLog } from "./ChatLog.js";
+
+afterEach(() => {
+  cleanup();
+});
+
+/** The scroll region of the log. */
+function scrollRegion(): HTMLElement {
+  const region = document.querySelector<HTMLElement>(".chat-scroll");
+  if (region === null) {
+    throw new Error("The chat log has no scroll region.");
+  }
+  return region;
+}
+
+/** Gives the region the sizes that a browser would give it, and a scroll position that the test can move. */
+function measure(
+  region: HTMLElement,
+  sizes: { scrollHeight: number; clientHeight: number; scrollTop: number },
+) {
+  Object.defineProperty(region, "scrollHeight", { value: sizes.scrollHeight, configurable: true });
+  Object.defineProperty(region, "clientHeight", { value: sizes.clientHeight, configurable: true });
+  Object.defineProperty(region, "scrollTop", {
+    value: sizes.scrollTop,
+    writable: true,
+    configurable: true,
+  });
+}
+
+const games = ["game1"] as const;
+
+describe("ChatLog", () => {
+  it("shows the gamemaster, the player messages and the submissions of the game", () => {
+    const run = runOf({
+      log: [
+        entry(0, "game1", { type: "gm", text: "The prize is $300.00.", tag: "rules" }),
+        entry(1, "game1", { type: "message", seat: 1, text: "Good luck." }),
+        entry(2, "game1", { type: "submitted", seat: 1 }),
+        entry(3, "game2", { type: "gm", text: "A later game.", tag: "rules" }),
+      ],
+    });
+    render(<ChatLog run={run} games={games} />);
+
+    expect(screen.getByText("Gamemaster").textContent).toBe("Gamemaster");
+    expect(screen.getByText("The prize is $300.00.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Good luck.")).toBeTruthy();
+    expect(document.querySelector(".log-speaker .seat")?.textContent).toBe("Seat 2 · Ben");
+    expect(screen.getByText(/submitted a choice/)).toBeTruthy();
+    expect(screen.queryByText("A later game.", { exact: false })).toBeNull();
+  });
+
+  it("collapses a long rules entry to its first sentence, with a disclosure for the full rules", () => {
+    const rules =
+      "Game 1: Prize draw, round 1 of 5. The prizes are $300.00, $400.00. Each player enters tickets.";
+    const run = runOf({
+      log: [
+        entry(0, "game1", { type: "gm", text: rules, tag: "rules" }),
+        entry(1, "game1", { type: "gm", text: "The draw starts. Good luck.", tag: "phase" }),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    const disclosure = container.querySelector("details.rules-full") as HTMLDetailsElement;
+    expect(disclosure).toBeTruthy();
+    expect(disclosure.open).toBe(false);
+    expect(disclosure.querySelector("summary")?.textContent).toBe("Show the full rules");
+    // The first sentence is shown; the rest is inside the disclosure.
+    const line = container.querySelector(".log-rules > .log-text");
+    expect(line?.textContent).toBe("Gamemaster Game 1: Prize draw, round 1 of 5.");
+    expect(disclosure.textContent).toContain("The prizes are $300.00, $400.00.");
+
+    fireEvent.click(disclosure.querySelector("summary") as HTMLElement);
+    expect(disclosure.open).toBe(true);
+
+    // Other gamemaster entries stay expanded, with no disclosure.
+    expect(screen.getByText("The draw starts. Good luck.", { exact: false })).toBeTruthy();
+    expect(container.querySelectorAll("details.rules-full")).toHaveLength(1);
+  });
+
+  it("shows money and medal transfers as ledger lines, with the amount right-aligned", () => {
+    const run = runOf({
+      log: [
+        entry(0, "game1", { type: "money", from: 0, to: "game", amount: 12345, reason: "stake" }),
+        entry(1, "game1", { type: "medals", from: "game", to: 2, count: 1, reason: "prize" }),
+      ],
+    });
+    render(<ChatLog run={run} games={games} />);
+
+    const amount = screen.getByText("$123.45");
+    expect(amount.classList.contains("ledger-amount")).toBe(true);
+    expect(amount.classList.contains("num")).toBe(true);
+    expect(screen.getByText("1 medal")).toBeTruthy();
+    // The game is the payer of the stake and the source of the medal.
+    expect(screen.getAllByText("The game")).toHaveLength(2);
+  });
+
+  it("marks a private entry with the hidden treatment to the spectator, and as private to a seat", () => {
+    const log = [
+      entry(
+        0,
+        "game1",
+        { type: "choice", seat: 0, choice: { kind: "tickets", tickets: 7 } },
+        {
+          audience: { kind: "seats", seats: [0] },
+        },
+      ),
+    ];
+    const { unmount } = render(<ChatLog run={runOf({ log })} games={games} />);
+    expect(screen.getByRole("img", { name: HIDDEN_LABEL })).toBeTruthy();
+    expect(screen.getByText(/chose 7 tickets/)).toBeTruthy();
+    unmount();
+
+    render(<ChatLog run={runOf({ log, view: { kind: "player", seat: 0 } })} games={games} />);
+    expect(screen.queryByRole("img", { name: HIDDEN_LABEL })).toBeNull();
+    expect(screen.queryByText(HIDDEN_LABEL)).toBeNull();
+    expect(screen.getByText("Private · Seat 1 · Ann")).toBeTruthy();
+  });
+
+  it("puts the compact mark first in its entry, on the line of the seat label, and lets it take the focus", () => {
+    const log = [
+      entry(
+        0,
+        "game1",
+        { type: "message", seat: 1, text: "Only for us." },
+        { audience: { kind: "seats", seats: [1] } },
+      ),
+    ];
+    render(<ChatLog run={runOf({ log })} games={games} />);
+
+    const row = document.querySelector<HTMLElement>(".chat-item--marked");
+    expect(row).toBeTruthy();
+    const mark = row?.firstElementChild as HTMLElement;
+    expect(mark.classList.contains("hidden-value--compact")).toBe(true);
+    expect(mark.tabIndex).toBe(0);
+    // The mark is in its own column, and the entry, with the seat label, is the next one on the same row.
+    expect(mark.nextElementSibling?.classList.contains("chat-entry")).toBe(true);
+    expect(row?.querySelector(".chat-entry .seat")?.textContent).toBe("Seat 2 · Ben");
+  });
+
+  it("explains the mark in one legend line above the log, only when the chat shows a mark", () => {
+    const log = [
+      entry(
+        0,
+        "game1",
+        { type: "choice", seat: 0, choice: { kind: "tickets", tickets: 7 } },
+        { audience: { kind: "seats", seats: [0] } },
+      ),
+    ];
+    const { unmount } = render(<ChatLog run={runOf({ log })} games={games} />);
+    const legend = document.querySelector(".chat-head .chat-legend");
+    expect(legend).toBeTruthy();
+    expect(legend?.querySelector(".hidden-value")).toBeTruthy();
+    expect(within(legend as HTMLElement).getByText(HIDDEN_LABEL)).toBeTruthy();
+    // The legend sits above the log, and the log follows it.
+    expect(document.querySelector(".chat-head")?.nextElementSibling?.className).toBe("chat-scroll");
+    unmount();
+
+    // A player sees the same entry as a text label, not a mark, so there is no legend.
+    render(<ChatLog run={runOf({ log, view: { kind: "player", seat: 0 } })} games={games} />);
+    expect(document.querySelector(".chat-legend")).toBeNull();
+  });
+
+  it("opens each reasoning block only when the user asks, and under its turn", () => {
+    const run = runOf({
+      log: [entry(0, "game1", { type: "message", seat: 2, text: "Let me see." })],
+      turns: [
+        turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Weighing the odds."] }),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    const block = container.querySelector("details.reasoning") as HTMLDetailsElement;
+    expect(block).toBeTruthy();
+    expect(block.open).toBe(false);
+    expect(block.querySelector("summary")?.textContent).toBe(
+      "Reasoning · Seat 3 · Cid · attempt 1",
+    );
+    expect(block.querySelector("pre")?.textContent).toBe("Weighing the odds.");
+
+    fireEvent.click(block.querySelector("summary") as HTMLElement);
+    expect(block.open).toBe(true);
+
+    // The reasoning comes after the entry of its turn.
+    const items = Array.from(container.querySelectorAll(".chat-items > li"));
+    expect(items[0]?.textContent).toContain("Let me see.");
+    expect(items[1]?.classList.contains("chat-item--reasoning")).toBe(true);
+  });
+
+  it("says nothing has happened in a game without entries", () => {
+    render(<ChatLog run={runOf()} games={games} />);
+    expect(screen.getByText("Nothing has been said or done in this game yet.")).toBeTruthy();
+  });
+
+  it("keeps the newest entry in view, and offers to jump back once the user scrolls up", () => {
+    const run = runOf({
+      log: [entry(0, "game1", { type: "message", seat: 0, text: "First." })],
+    });
+    const { rerender } = render(<ChatLog run={run} games={games} />);
+    const region = scrollRegion();
+    measure(region, { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 });
+
+    // At the end of the log, a new entry brings the newest one into view.
+    rerender(
+      <ChatLog
+        run={runOf({
+          log: [...run.game.log, entry(1, "game1", { type: "message", seat: 1, text: "Second." })],
+        })}
+        games={games}
+      />,
+    );
+    expect(region.scrollTop).toBe(1000);
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+
+    // The user scrolls up: the list stays where it is, and the control appears.
+    measure(region, { scrollHeight: 1000, clientHeight: 300, scrollTop: 200 });
+    fireEvent.scroll(region);
+    expect(screen.getByRole("button", { name: "Jump to latest" })).toBeTruthy();
+
+    rerender(
+      <ChatLog
+        run={runOf({
+          log: [...run.game.log, entry(2, "game1", { type: "message", seat: 2, text: "Third." })],
+        })}
+        games={games}
+      />,
+    );
+    expect(region.scrollTop).toBe(200);
+
+    fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+    expect(region.scrollTop).toBe(1000);
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+  });
+});

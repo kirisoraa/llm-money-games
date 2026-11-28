@@ -26,7 +26,10 @@ class FakeEventSource {
   }
 }
 
-/** A run projection with the fields that the shell reads. */
+/**
+ * A run projection with the fields that the shell and the game tabs read. The game tabs need the whole projection
+ * (see RunView), so every field is present, with empty or neutral values.
+ */
 function projection(
   game: string,
   options: { status?: string; activeSeat?: number | null; view?: unknown } = {},
@@ -35,11 +38,26 @@ function projection(
     id: "abc",
     status: options.status ?? "running",
     revision: 1,
+    createdAt: "2026-01-31T15:00:00.000Z",
+    updatedAt: "2026-01-31T15:00:00.000Z",
+    error: null,
+    setup: { players: [] },
+    turns: [],
     view: options.view ?? { kind: "spectator" },
     activeSeat: options.activeSeat ?? null,
+    results: null,
     game: {
       names: ["Ann", "Ben", "Cid", "Dee", "Eve"],
       phase: { game, round: 1, discussion: null },
+      finished: false,
+      log: [],
+      balances: [0, 0, 0, 0, 0],
+      medals: [0, 0, 0, 0, 0],
+      briefcase: 500000,
+      game3Stacks: null,
+      games: { briefcaseAward: null, game5: null },
+      pending: null,
+      pendingSeat: null,
     },
   };
 }
@@ -137,6 +155,29 @@ describe("App", () => {
     );
     expect(signalTexts).toEqual(["Waiting for a person", "Seat 2 · Ben"]);
     expect(viewSelect().value).toBe("spectator");
+  });
+
+  it("announces a run load once, in the app's notice, and the game tab adds no second status", async () => {
+    window.location.hash = "#run=abc";
+    // The run never arrives, so the load stays on screen.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    render(<App />);
+
+    const notice = await screen.findByText("Loading the run…");
+    expect(notice.getAttribute("role")).toBe("status");
+    // Each game tab says the same, in plain text: one per tab, and none of them is a live region.
+    const gameTexts = screen.getAllByText(
+      "The run is loading. The game appears here once it has loaded.",
+    );
+    expect(gameTexts).toHaveLength(5);
+    for (const gameText of gameTexts) {
+      expect(gameText.closest("[role='status']")).toBeNull();
+    }
+    const statusTexts = screen.queryAllByRole("status").map((el) => el.textContent ?? "");
+    expect(statusTexts.filter((text) => text.includes("The run is loading"))).toHaveLength(0);
   });
 
   it("shows the view of a player view in the view control, in the seat colour", async () => {

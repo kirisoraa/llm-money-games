@@ -147,8 +147,10 @@
   border-color: var(--color-rule);
 }
 
+/* Every tab uses the wide measure, so the tab strip does not move between Setup and a game tab. Setup keeps its own
+ * narrower inner width (see setup.css). */
 .app-main {
-  max-width: var(--content-max);
+  max-width: var(--content-wide);
   margin: 0 auto;
   padding: var(--space-6);
 }
@@ -301,4 +303,16 @@
   fill: none;
   stroke: currentColor;
   stroke-width: var(--border-strong);
+}
+
+/* The compact mark for table cells and log lines: the lock and the hatch, with the label as the name and tooltip. */
+.hidden-value--compact {
+  gap: 0;
+  padding: 0 var(--space-1);
+  line-height: var(--leading-body);
+}
+
+.hidden-value--compact .hidden-value-icon {
+  width: var(--text-sm);
+  height: var(--text-sm);
 }

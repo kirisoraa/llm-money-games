@@ -67,6 +67,11 @@
   --focus-offset: 2px;
   --hatch-step: 6px;
   --content-max: 1120px;
+  /* Every tab uses this width, so the tab strip stays in place. The game tabs grow with the viewport up to it. */
+  --content-wide: 1800px;
+  /* The left column (the banner, the controls, the scoreboard and the visualisation) on windows of 90rem and up: at
+   * most this width, and at most 60% of the grid (game.css). The chat is the column beside it and takes the rest. */
+  --game-left-width: 65rem;
 
   /* Form layout. The smallest width of a field in a grid, and the width of a number field. */
   --field-min: 14rem;

@@ -1,0 +1,429 @@
+/*
+ * The game views: the phase banner, the controls and the error panel, the scoreboard, the visualisation slot, and the
+ * chat with its reasoning blocks. The look is the ledger of app.css: hairline rules, flat surfaces, no rounded corners
+ * and no shadows. Every value is a token from tokens.css.
+ */
+
+/*
+ * The game tab has three areas: the top band (the banner, the controls and the scoreboard), the main column (the
+ * visualisation slot) and the side (the chat and the reasoning). Below 60rem they stack. From 60rem the top band spans
+ * both columns, and the main and the side share the width equally. From 90rem the top band and the main column form the
+ * left column, at most --game-left-width and at most 60% of the grid, and the chat takes the rest of the wider page
+ * (app-main in app.css).
+ */
+.game {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "main"
+    "side";
+  min-width: 0;
+}
+
+.game-top {
+  grid-area: top;
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.game-main,
+.game-side {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.game-main {
+  grid-area: main;
+}
+
+.game-side {
+  grid-area: side;
+}
+
+/*
+ * Media queries cannot read custom properties, so the breakpoints are literal. The reasoning stays in the chat, under
+ * its turn.
+ */
+@media (min-width: 60rem) {
+  .game {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "main side";
+  }
+}
+
+/*
+ * From 90rem the side is a column as tall as the left column. Its content does not make the rows taller (contain: size),
+ * so the side ends where the left column ends, and the chat scrolls within it. The heading of the chat stays at the top
+ * while the page scrolls past it.
+ */
+@media (min-width: 90rem) {
+  .game {
+    grid-template-columns: minmax(0, min(var(--game-left-width), 60%)) minmax(0, 1fr);
+    grid-template-areas:
+      "top side"
+      "main side";
+  }
+
+  .game-side {
+    contain: size;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* The side starts under the tab rule, so the chat draws no rule of its own at the top. */
+  .game-side .chat {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* The heading stays at the top of the side while the page scrolls. Its background hides the log under it. */
+  .game-side .chat-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: var(--space-4);
+    background: var(--color-paper);
+  }
+
+  .game-side .chat-scroll {
+    flex: 1 1 0;
+    max-height: none;
+    min-height: 0;
+  }
+}
+
+/* The visualisation slot. It is empty until a game view fills it. */
+.game-visual {
+  min-height: 12rem;
+  border: var(--border-hairline) solid var(--color-rule);
+}
+
+.empty-game {
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-strong) solid var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.game-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-top: var(--space-4);
+  border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+.game-heading {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+/* The accent: scoreboard signal yellow behind dark text, for the current turn (DESIGN.md, 3.2). */
+.speaker-highlight {
+  padding: 0 var(--space-2);
+  background: var(--color-signal);
+  color: var(--color-signal-ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* The phase banner. The turn is the largest type on the page, so it reads across a room. */
+.phase-banner {
+  display: grid;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-strong) solid var(--color-ink);
+}
+
+.phase-title {
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+
+.phase-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-8);
+}
+
+.phase-facts > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.phase-facts dt {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.phase-facts dd {
+  font-size: var(--text-sm);
+}
+
+/* The turn is set in its own rule, with the same specificity as the facts, so the large type is not overridden. */
+.phase-facts .phase-speaker {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.elapsed {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+/* The controls and the error panel. The error has a heavy rule, not a colour, to set it apart. */
+.run-controls,
+.error-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.run-control-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.error-panel {
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-strong) solid var(--color-ink);
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+}
+
+.error-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  font-size: var(--text-sm);
+}
+
+.error-facts dt {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.error-message {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* The scoreboard. Money and medals are right-aligned, in the mono face with tabular digits. */
+.scoreboard-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.scoreboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.scoreboard-table th,
+.scoreboard-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.scoreboard-table thead th {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.scoreboard-table .cell-num {
+  text-align: right;
+}
+
+/* A value in a money cell: the compact hidden mark, when there is one, sits before the amount. */
+.scoreboard-table .cell-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The legend under the table: one line that says what the compact mark means. */
+.scoreboard-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.scoreboard-table tbody th {
+  font-weight: var(--weight-regular);
+}
+
+.scoreboard-row--speaker th {
+  font-weight: var(--weight-semibold);
+}
+
+.briefcase-line {
+  font-size: var(--text-sm);
+}
+
+.facts-label {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+/* The chat log: a scroll region of its own, with the newest entry at the end. The rows are compact: one short line
+ * is about half the height of a row with generous padding, and a hairline separates each row from the next. */
+.chat {
+  min-width: 0;
+}
+
+/* The heading and the legend of the chat sit above the log. The heading sits close to the log, so no extra margin is
+ * added around it. */
+.chat-head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.chat .section-head {
+  margin: 0;
+}
+
+/* The legend under the heading: one line that says what the compact mark means. */
+.chat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.chat-scroll {
+  max-height: 70vh;
+  overflow-y: auto;
+  min-width: 0;
+  padding-right: var(--space-2);
+}
+
+.chat-items {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-item {
+  padding: var(--space-1) 0;
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.chat-item--private {
+  border-left: var(--border-strong) solid var(--color-ink);
+  padding-left: var(--space-3);
+}
+
+.log-text {
+  margin-top: 0;
+}
+
+/* A gamemaster rules entry: the first sentence, and a disclosure with the rest of the rules. */
+.rules-full {
+  margin-top: var(--space-1);
+}
+
+.rules-full summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.rules-full .log-text {
+  margin-top: var(--space-1);
+  line-height: var(--leading-body);
+}
+
+.log-label {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.log-speaker {
+  display: grid;
+  gap: 0;
+}
+
+.chat-entry {
+  min-width: 0;
+}
+
+/* An entry with the compact mark: the mark is in the first column, on the line of the seat label, and the entry
+ * takes the rest of the row. */
+.chat-item--marked {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0 var(--space-2);
+}
+
+/* A transfer is one ledger line: the party, the amount, the party and the reason. */
+.ledger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ledger-amount {
+  text-align: right;
+  font-weight: var(--weight-semibold);
+}
+
+/* The reasoning of one attempt: a collapsed block with a rule in the seat's colour. */
+.reasoning {
+  margin-top: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: var(--border-strong) solid var(--seat-color, var(--color-rule));
+}
+
+.reasoning summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--seat-color, var(--color-ink));
+  font-weight: var(--weight-semibold);
+}
+
+.reasoning-text {
+  margin: var(--space-2) 0 0;
+  max-height: 24rem;
+  overflow: auto;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

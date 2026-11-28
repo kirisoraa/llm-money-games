@@ -1,6 +1,6 @@
 /**
  * The app shell: the header with the run id, status, the view of the run and the theme toggle, then the tabs of
- * the setup and the six game sections. The tab of the current phase is selected when a run is loaded or the phase
+ * the setup and the five game sections (each game tab is a GameLayout, see src/web/game). The tab of the current phase is selected when a run is loaded or the phase
  * changes, and the user's own choice stays until then. The view comes from the URL hash, next to the run id. A
  * switch from a player view that would show more secrets waits for the user's answer (see runHash.ts).
  */
@@ -11,7 +11,8 @@ import { TabList, panelElementId, tabElementId } from "./components/TabList.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
 import { ViewSwitch } from "./components/ViewSwitch.js";
 import { isLiveStatus, statusLabel } from "./format.js";
-import { GamePlaceholder } from "./panels/GamePlaceholder.js";
+import { Announcer } from "./game/Announcer.js";
+import { GameLayout } from "./game/GameLayout.js";
 import { useRunSelection } from "./runHash.js";
 import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
@@ -91,6 +92,7 @@ export function App() {
             Loading the run…
           </p>
         )}
+        <Announcer key={runId ?? ""} run={run} />
         <TabList
           label="Setup and game sections"
           idPrefix={TAB_PREFIX}
@@ -115,7 +117,7 @@ export function App() {
                 onSelectRun={selection.selectRun}
               />
             ) : (
-              <GamePlaceholder title={tab.label} />
+              <GameLayout tab={tab.id} run={run} loading={loading} error={error} />
             )}
           </section>
         ))}
