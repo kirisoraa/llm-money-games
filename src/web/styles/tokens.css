@@ -1,0 +1,120 @@
+/*
+ * The design tokens (see docs/DESIGN.md). This file is the only place with colours, fonts, the type scale,
+ * the spacing scale, borders and motion durations. Every other style in src/web uses these custom properties.
+ *
+ * The theme is chosen in three places. The light values are the default. The dark values apply when the
+ * system prefers dark, unless the user chose light, and they apply when data-theme on <html> is "dark".
+ * The colour values are written out in both dark blocks, so they must be changed together. (light-dark()
+ * is not used, because the build tools lower it to a media query, which ignores data-theme.)
+ */
+
+/* The light theme: warm paper and ink. */
+:root {
+  color-scheme: light;
+
+  /* Neutral base. */
+  --color-paper: #f4efe4;
+  --color-ink: #1c1b18;
+  --color-ink-muted: #5a5547;
+  --color-rule: #7d7566;
+
+  /* Hidden information: a hatch of rule-coloured lines. */
+  --color-hatch: #8f8778;
+
+  /* Focus ring: ink on paper, well above the 3:1 contrast that WCAG asks for. */
+  --color-focus: #1c1b18;
+
+  /* Player colours (Okabe-Ito). Seat 1 is the base blue, and the others are darker variants for AA text. */
+  --seat-1: #0072b2;
+  --seat-2: #8a5a00;
+  --seat-3: #00694d;
+  --seat-4: #954a74;
+  --seat-5: #a34400;
+
+  /* The one accent: scoreboard signal yellow, used only as a background behind dark text. */
+  --color-signal: #ffd400;
+  --color-signal-ink: #1c1b18;
+
+  /* Font families. The numbers use the mono face, with tabular digits (see base.css). */
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --leading-tight: 1.2;
+  --leading-body: 1.5;
+
+  /* Type scale, in pixels. */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+
+  /* Spacing scale, in pixels. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Borders, rules and focus. There are no rounded corners. */
+  --border-hairline: 1px;
+  --border-strong: 2px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --hatch-step: 6px;
+  --content-max: 1120px;
+
+  /* Motion durations. They are zero when the user prefers reduced motion. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+}
+
+/* The dark theme, when the system prefers it and the user has not chosen light. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-paper: #1b1c1e;
+    --color-ink: #ece9e1;
+    --color-ink-muted: #b5b0a3;
+    --color-rule: #8b8778;
+    --color-hatch: #6f6a5e;
+    --color-focus: #ece9e1;
+
+    /* Lighter tints of the player colours, for AA text on charcoal. */
+    --seat-1: #6cc0f0;
+    --seat-2: #f0b43a;
+    --seat-3: #3dcba0;
+    --seat-4: #e79cc4;
+    --seat-5: #f28a4a;
+  }
+}
+
+/* The dark theme, when the user chose it. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-paper: #1b1c1e;
+  --color-ink: #ece9e1;
+  --color-ink-muted: #b5b0a3;
+  --color-rule: #8b8778;
+  --color-hatch: #6f6a5e;
+  --color-focus: #ece9e1;
+
+  /* Lighter tints of the player colours, for AA text on charcoal. */
+  --seat-1: #6cc0f0;
+  --seat-2: #f0b43a;
+  --seat-3: #3dcba0;
+  --seat-4: #e79cc4;
+  --seat-5: #f28a4a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+  }
+}

@@ -1,0 +1,213 @@
+/*
+ * The layout and the components of the app. The look is a printed ledger: hairline rules, flat surfaces,
+ * no rounded corners, no shadows, and no gradients except the hard-stop hatch of hidden values.
+ */
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: var(--border-strong) solid var(--color-ink);
+}
+
+.masthead {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.eyebrow {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.run-title {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
+  align-items: flex-end;
+}
+
+.facts > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.facts dt {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.facts dd {
+  font-size: var(--text-sm);
+}
+
+.tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--border-hairline) solid var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+/* The accent: a background behind dark text, for live runs and the current turn. */
+.tag--signal {
+  background: var(--color-signal);
+  border-color: var(--color-signal);
+  color: var(--color-signal-ink);
+}
+
+.button {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: transparent;
+  border: var(--border-hairline) solid var(--color-ink);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+
+.app-main {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+}
+
+.tab {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--border-strong) solid transparent;
+  margin-bottom: calc(-1 * var(--border-hairline));
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.panel {
+  padding: var(--space-6) 0;
+}
+
+.panel-title {
+  font-size: var(--text-xl);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-strong) solid var(--color-ink);
+  margin-bottom: var(--space-4);
+}
+
+.notice--alert {
+  font-weight: var(--weight-semibold);
+}
+
+.run-list {
+  list-style: none;
+  padding: 0;
+  border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+.run-list li {
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+}
+
+.run-row {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  padding: var(--space-3) var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.run-row[aria-current="true"] {
+  font-weight: var(--weight-semibold);
+  border-left: var(--border-strong) solid var(--color-ink);
+}
+
+.run-id {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* A player's number and name. The colour is the seat's token, set through --seat-color. */
+.seat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--seat-color);
+  font-weight: var(--weight-semibold);
+}
+
+.seat-mark {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  background: var(--seat-color);
+}
+
+/* Hidden information: a hatch, a lock and the label. The one treatment for every hidden value. */
+.hidden-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--border-hairline) solid var(--color-rule);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-hatch) 0 var(--border-hairline),
+    transparent var(--border-hairline) var(--hatch-step)
+  );
+}
+
+.hidden-value-icon {
+  width: var(--text-md);
+  height: var(--text-md);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--border-strong);
+}
