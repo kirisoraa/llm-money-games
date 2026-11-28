@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscussionKind } from "../../engine/types.js";
+import { engineRequest } from "./__fixtures__/engineRequests.js";
 import {
   NAMES,
   discussion,
@@ -22,6 +23,7 @@ import {
   hasStarted,
   phaseTitle,
   isWaitingForPerson,
+  personRequestOf,
   playerTypeLabel,
   seatStatus,
   splitFirstSentence,
@@ -345,5 +347,50 @@ describe("labels", () => {
   it("gives the briefcase holder once an award names one, and none before", () => {
     expect(briefcaseHolder(runOf({ briefcaseHolder: 2 }))).toBe(2);
     expect(briefcaseHolder(runOf())).toBeNull();
+  });
+});
+
+describe("personRequestOf", () => {
+  /**
+   * The engine's own request of the pre-choice of Game 1, with the players of a run that seats it: the seat of the request
+   * is a person's, or a model's, and the other seats are models.
+   */
+  function requestSeatedBy(seated: "person" | "model") {
+    const { request } = engineRequest("pre-choice");
+    const players = NAMES.map((name, seat) =>
+      seated === "person" && seat === request.seat ? humanPlayer(name) : llmPlayer(name),
+    );
+    return { pending: request, players };
+  }
+
+  it("names the person's request in the tab of its game, for the spectator and the seat", () => {
+    const { pending, players } = requestSeatedBy("person");
+    const run = runOf({ status: "waiting-human", pending, activeSeat: pending.seat, players });
+    expect(personRequestOf(run, ["game1"])).toBe(pending);
+  });
+
+  it("leaves the request out of a tab that does not show its game", () => {
+    const { pending, players } = requestSeatedBy("person");
+    const run = runOf({ status: "waiting-human", pending, activeSeat: pending.seat, players });
+    expect(personRequestOf(run, ["game4"])).toBeNull();
+  });
+
+  it("leaves out a request of a model seat, and a run with no request", () => {
+    const { pending, players } = requestSeatedBy("model");
+    expect(
+      personRequestOf(runOf({ status: "running", pending, activeSeat: pending.seat, players }), [
+        "game1",
+      ]),
+    ).toBeNull();
+    expect(personRequestOf(runOf({ status: "waiting-human" }), ["game1"])).toBeNull();
+  });
+
+  it("names a person's request whatever the status, so that the form can show it as not open", () => {
+    const { pending, players } = requestSeatedBy("person");
+    expect(
+      personRequestOf(runOf({ status: "paused", pending, activeSeat: pending.seat, players }), [
+        "game1",
+      ]),
+    ).toBe(pending);
   });
 });

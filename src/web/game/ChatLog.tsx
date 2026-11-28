@@ -1,11 +1,12 @@
 /**
  * The chat log of one tab's games. Gamemaster messages, player messages in the seat colour, money and medal transfers
- * as ledger lines, and private or spectator-only entries with the hidden treatment. The reasoning of each attempt is a
+ * as ledger lines, and private or spectator-only entries with the hidden treatment. A gamemaster entry for some seats names
+ * them, in the spectator view and in a finished run. The reasoning of each attempt is a
  * collapsed disclosure under its turn; it opens with Enter or Space, as a native summary does. The log stays at the
  * newest entry until the user scrolls up, and then a "Jump to latest" control appears.
  */
 
-import { type UIEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type UIEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Seat } from "../../engine/seats.js";
 import type { GameId, LogBody, LogEntry } from "../../engine/types.js";
 import type { RunView } from "../../run/projection.js";
@@ -60,22 +61,59 @@ function choiceText(body: Extract<LogBody, { type: "choice" }>): string {
 }
 
 /**
+ * The label of a gamemaster entry. An entry with seats as its audience names them after the label, with their colours,
+ * when the viewer may see who the recipients are (see EntryRow). Otherwise the label stands alone.
+ */
+function GamemasterLabel({
+  recipients,
+  names,
+}: {
+  recipients: readonly Seat[] | null;
+  names: readonly string[];
+}) {
+  return (
+    <>
+      <span className="log-label">Gamemaster</span>
+      {recipients !== null && recipients.length > 0 && (
+        <>
+          {" to "}
+          {recipients.map((seat, index) => (
+            <Fragment key={seat}>
+              {index > 0 && ", "}
+              <SeatLabel seat={seat} names={names} />
+            </Fragment>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
  * A gamemaster rules entry. The rules repeat every round and run long, so the entry shows its first sentence, and the
  * rest opens with a native disclosure (Enter and Space open it). A rules text of one sentence has nothing to collapse.
  */
-function RulesText({ text }: { text: string }) {
+function RulesText({
+  text,
+  recipients,
+  names,
+}: {
+  text: string;
+  recipients: readonly Seat[] | null;
+  names: readonly string[];
+}) {
   const { first, rest } = splitFirstSentence(text);
   if (rest === "") {
     return (
       <p className="log-text">
-        <span className="log-label">Gamemaster</span> {text}
+        <GamemasterLabel recipients={recipients} names={names} /> {text}
       </p>
     );
   }
   return (
     <div className="log-rules">
       <p className="log-text">
-        <span className="log-label">Gamemaster</span> {first}
+        <GamemasterLabel recipients={recipients} names={names} /> {first}
       </p>
       <details className="rules-full">
         <summary>Show the full rules</summary>
@@ -85,15 +123,26 @@ function RulesText({ text }: { text: string }) {
   );
 }
 
-/** The body of one log entry, with the seat marks and the ledger layout that each kind needs. */
-function EntryBody({ body, names }: { body: LogBody; names: readonly string[] }) {
+/**
+ * The body of one log entry, with the seat marks and the ledger layout that each kind needs. The recipients are the seats
+ * that a gamemaster entry names, or null when the viewer does not show them.
+ */
+function EntryBody({
+  body,
+  names,
+  recipients,
+}: {
+  body: LogBody;
+  names: readonly string[];
+  recipients: readonly Seat[] | null;
+}) {
   switch (body.type) {
     case "gm":
       return body.tag === "rules" ? (
-        <RulesText text={body.text} />
+        <RulesText text={body.text} recipients={recipients} names={names} />
       ) : (
         <p className="log-text">
-          <span className="log-label">Gamemaster</span> {body.text}
+          <GamemasterLabel recipients={recipients} names={names} /> {body.text}
         </p>
       );
     case "message":
@@ -161,19 +210,25 @@ function EntryBody({ body, names }: { body: LogBody; names: readonly string[] })
 
 /**
  * One log entry. A private entry is marked: for the spectator, the compact mark sits before the first line, on the same
- * line as the seat label; for a seat, the entry says who may see it.
+ * line as the seat label; for a seat, the entry says who may see it. The recipients of a gamemaster entry are shown to the
+ * spectator and in a finished run (`showRecipients`). A seat in a run that is still going sees only its own entries, so
+ * the entry needs no names there.
  */
 function EntryRow({
   entry,
   names,
   spectator,
+  showRecipients,
 }: {
   entry: LogEntry;
   names: readonly string[];
   spectator: boolean;
+  showRecipients: boolean;
 }) {
   const isPrivate = entry.audience.kind !== "public";
   const marked = isPrivate && spectator;
+  const recipients =
+    showRecipients && entry.audience.kind === "seats" ? entry.audience.seats : null;
   let classes = "chat-item";
   if (isPrivate) {
     classes += " chat-item--private";
@@ -193,7 +248,7 @@ function EntryRow({
               : ""}
           </span>
         )}
-        <EntryBody body={entry.body} names={names} />
+        <EntryBody body={entry.body} names={names} recipients={recipients} />
       </div>
     </li>
   );
@@ -229,6 +284,8 @@ export function ChatLog({ run, games }: ChatLogProps) {
   const [atEnd, setAtEnd] = useState(true);
   const items: ChatItem[] = chatItems(run, games);
   const spectator = run.view.kind === "spectator";
+  // The spectator sees everything, and every viewer sees everything once the run is finished (see projection.ts).
+  const showRecipients = spectator || run.game.finished;
   const names = run.game.names;
   // The spectator sees the private entries with the compact mark, so the chat explains the mark once, at its top.
   const showsMark =
@@ -279,6 +336,7 @@ export function ChatLog({ run, games }: ChatLogProps) {
       <div
         ref={listRef}
         className="chat-scroll"
+        role="log"
         tabIndex={0}
         aria-labelledby={headingId}
         onScroll={onScroll}
@@ -289,7 +347,13 @@ export function ChatLog({ run, games }: ChatLogProps) {
           <ol className="chat-items">
             {items.map((item) =>
               item.kind === "entry" ? (
-                <EntryRow key={item.key} entry={item.entry} names={names} spectator={spectator} />
+                <EntryRow
+                  key={item.key}
+                  entry={item.entry}
+                  names={names}
+                  spectator={spectator}
+                  showRecipients={showRecipients}
+                />
               ) : (
                 <ReasoningRow
                   key={item.key}

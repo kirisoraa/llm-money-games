@@ -136,6 +136,8 @@ export interface RunOptions {
   phase?: Phase;
   finished?: boolean;
   log?: LogEntry[];
+  /** The pending request that the viewer may see, or null. Its seat is also the seat that must reply. */
+  pending?: PendingRequest | null;
   turns?: TurnRecord[];
   players?: PlayerSetupView[];
   balances?: (Cents | null)[];
@@ -206,8 +208,8 @@ export function runOf(options: RunOptions = {}): RunView {
               },
         game5: null,
       },
-      pending: null,
-      pendingSeat: options.activeSeat ?? null,
+      pending: options.pending ?? null,
+      pendingSeat: options.pending?.seat ?? options.activeSeat ?? null,
     },
     turns: options.turns ?? [],
     activeSeat: options.activeSeat ?? null,

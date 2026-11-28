@@ -29,6 +29,11 @@ const VIEWPORT_HEIGHT = 900;
 const OUT_DIR = "artifacts/screenshots";
 /** The view of the player-view screenshot, which the URL hash names (see openRun). */
 const PLAYER_VIEW = "seat-2";
+/**
+ * The fixture in which a person must reply. Its record is saved as waiting for the person, but the controller loads a
+ * waiting record as paused (see load in src/run/controller.ts), so its form would show disabled. See answerAsWaiting.
+ */
+const HUMAN_FIXTURE = "fixture-human";
 const WEB_DIR = "dist/web";
 /** Chromium locations that are tried when PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH is not set. */
 const SYSTEM_CHROMIUM: readonly string[] = [
@@ -91,6 +96,23 @@ async function openRun(page: Page, base: string, id: string, view?: string): Pro
   await page.evaluate(() => document.fonts.ready);
 }
 
+/**
+ * Answers the run projection of one fixture with the status `waiting-human`, so that its reply form is enabled, as it is
+ * while the run waits for the person. Only the projection of that run is changed: the events stream and the other routes
+ * are left alone, and the status on disk is not touched.
+ */
+async function answerAsWaiting(page: Page, id: string): Promise<void> {
+  const path = `/api/runs/${encodeURIComponent(id)}`;
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...body, status: "waiting-human" } });
+    },
+  );
+}
+
 /** The width of the page beyond the window, in pixels. Zero means the page does not scroll sideways. */
 async function sidewaysOverflow(page: Page): Promise<number> {
   return page.evaluate(
@@ -137,6 +159,9 @@ async function main(): Promise<void> {
             const page = await context.newPage();
             page.on("pageerror", (error) => pageErrors.push(`${fixture}: ${error.message}`));
             try {
+              if (fixture === HUMAN_FIXTURE) {
+                await answerAsWaiting(page, fixture);
+              }
               await openRun(page, base, fixture);
               for (const tab of TABS) {
                 await page.getByRole("tab", { name: tab.label, exact: true }).click();
@@ -156,6 +181,9 @@ async function main(): Promise<void> {
             const playerPage = await context.newPage();
             playerPage.on("pageerror", (error) => pageErrors.push(`${fixture}: ${error.message}`));
             try {
+              if (fixture === HUMAN_FIXTURE) {
+                await answerAsWaiting(playerPage, fixture);
+              }
               await openRun(playerPage, base, fixture, PLAYER_VIEW);
               const file = join(outDir, `${fixture}-player-${PLAYER_VIEW}-${theme}-${width}.png`);
               await playerPage.screenshot({ path: file, fullPage: true, animations: "disabled" });

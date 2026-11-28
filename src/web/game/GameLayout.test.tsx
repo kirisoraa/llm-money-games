@@ -1,11 +1,19 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { entry, runOf, turn } from "./__fixtures__/runView.js";
+import { engineRequest } from "./__fixtures__/engineRequests.js";
+import { entry, humanPlayer, llmPlayer, NAMES, runOf, turn } from "./__fixtures__/runView.js";
 import { GameLayout } from "./GameLayout.js";
 
 afterEach(() => {
   cleanup();
 });
+
+/** The players of a run: the seat of the request is a person's when `person` is set, and the other seats are models. */
+function playersSeating(seat: number, person: boolean) {
+  return NAMES.map((name, index) =>
+    person && index === seat ? humanPlayer(name) : llmPlayer(name),
+  );
+}
 
 describe("GameLayout", () => {
   it("asks for a run when none is open", () => {
@@ -93,5 +101,49 @@ describe("GameLayout", () => {
     render(<GameLayout tab="game4" run={run} />);
     expect(screen.getByText("The market opens.", { exact: false })).toBeTruthy();
     expect(screen.queryByText("This game has not started yet.")).toBeNull();
+  });
+
+  it("shows a person's reply form directly under the phase banner, in the tab of its game only", () => {
+    const { request: pending } = engineRequest("pre-choice");
+    const run = runOf({
+      status: "waiting-human",
+      pending,
+      activeSeat: pending.seat,
+      players: playersSeating(pending.seat, true),
+    });
+    const { container, unmount } = render(<GameLayout tab="game1" run={run} />);
+    const form = container.querySelector("form.human-turn-form");
+    expect(form).toBeTruthy();
+    // The form sits directly under the phase banner, before the controls and the scoreboard.
+    const top = container.querySelector(".game-top");
+    expect(Array.from(top?.children ?? []).map((child) => child.className)).toEqual([
+      "phase-banner",
+      "game-section human-turn",
+      "run-controls",
+      "game-section",
+    ]);
+    expect(container.querySelector(".game-visual")?.childNodes).toHaveLength(0);
+    unmount();
+
+    const other = render(<GameLayout tab="game3" run={run} />);
+    expect(other.container.querySelector("form.human-turn-form")).toBeNull();
+    other.unmount();
+  });
+
+  it("does not show the reply form for a request of a model seat", () => {
+    const { request: pending } = engineRequest("pre-choice");
+    const { container } = render(
+      <GameLayout
+        tab="game1"
+        run={runOf({
+          status: "running",
+          pending,
+          activeSeat: pending.seat,
+          players: playersSeating(pending.seat, false),
+        })}
+      />,
+    );
+    expect(container.querySelector("form.human-turn-form")).toBeNull();
+    expect(container.querySelector(".game-visual")?.childNodes).toHaveLength(0);
   });
 });

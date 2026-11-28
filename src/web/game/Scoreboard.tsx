@@ -23,7 +23,7 @@ interface MoneyCellProps {
   value: number | null;
   /**
    * True when the value is shown to the spectator but hidden from the players, so it carries the hidden treatment
-   * after the amount. A player view never marks a value, because the player sees only what the player may see.
+   * before the amount. A player view never marks a value, because the player sees only what the player may see.
    */
   marked?: boolean;
 }

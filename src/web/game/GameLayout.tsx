@@ -1,17 +1,19 @@
 /**
- * The layout of a game tab. The phase banner, the controls and the scoreboard come first, then the visualisation slot,
- * which the game views fill later and which is empty for now. The chat and reasoning are the side. From 90rem the banner,
- * the scoreboard and the visualisation form a left column, and the side is a full-height column beside it (see
- * game.css). Before a game starts, the tab says so. With no projection on screen, the tab says that a run is loading,
- * that it could not be loaded, or that no run is open.
+ * The layout of a game tab. The phase banner comes first. While a person must reply in this tab, the person's reply form
+ * sits directly under it, so the form is in view without scrolling. Then the controls and the scoreboard, then the
+ * visualisation slot, which the game views fill later and which is empty for now. The chat and reasoning are the side.
+ * From 90rem the banner, the scoreboard and the visualisation form a left column, and the side is a full-height column
+ * beside it (see game.css). Before a game starts, the tab says so. With no projection on screen, the tab says that a run
+ * is loading, that it could not be loaded, or that no run is open.
  */
 
 import type { RunView } from "../../run/projection.js";
 import { ChatLog } from "./ChatLog.js";
+import { HumanTurnForm } from "./HumanTurnForm.js";
 import { PhaseBanner } from "./PhaseBanner.js";
 import { RunControls } from "./RunControls.js";
 import { Scoreboard } from "./Scoreboard.js";
-import { type GameTab, gamesOfTab, hasStarted } from "./model.js";
+import { type GameTab, gamesOfTab, hasStarted, personRequestOf } from "./model.js";
 
 interface GameLayoutProps {
   tab: GameTab;
@@ -53,11 +55,20 @@ export function GameLayout({ tab, run, loading = false, error = null }: GameLayo
   }
   const games = gamesOfTab(tab);
   const started = hasStarted(run, tab);
+  const personRequest = personRequestOf(run, games);
 
   return (
     <div className="game">
       <div className="game-top">
         <PhaseBanner run={run} />
+        {personRequest !== null && (
+          // The key changes with each new request, so the form starts empty for every reply that is asked.
+          <HumanTurnForm
+            key={`${run.id}:${JSON.stringify(personRequest)}`}
+            run={run}
+            request={personRequest}
+          />
+        )}
         <RunControls run={run} />
         <Scoreboard run={run} />
       </div>

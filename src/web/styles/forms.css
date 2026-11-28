@@ -1,0 +1,120 @@
+/*
+ * The reply form of a person (see game/HumanTurnForm.tsx). The fields, the labels and the checkbox come from setup.css, and
+ * the sections and the errors from game.css and app.css. This file lays out the parts that only the reply form has: the
+ * heading line, the two columns from 60rem, the field sets, the gift rows, the grid of a split and its live line. Every
+ * value is a token from tokens.css.
+ */
+
+/* The heading and the seat sentence share a line. The heading never wraps; the sentence wraps under it when it must. */
+.human-turn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.human-turn-head .game-heading {
+  white-space: nowrap;
+}
+
+.human-turn-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The message: three lines, not the six of the shared text area, so that the form stays short. */
+.human-turn-message {
+  display: grid;
+  min-width: 0;
+}
+
+.human-turn-message .input--area {
+  min-height: calc(var(--text-md) * var(--leading-body) * 3);
+}
+
+.human-turn-bar {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.human-turn-bar .submit-bar {
+  padding-top: var(--space-3);
+}
+
+/*
+ * A typed count (tickets, dollars) sits on one line: its label, its box, then its help. Its error takes the next line.
+ * The line is set by flex, so the help wraps under the box on a narrow window.
+ */
+.reply-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.reply-count > .field-error {
+  flex-basis: 100%;
+}
+
+/*
+ * From 60rem a form with a message has two columns: the message on the left, and the choice controls, the gifts and the
+ * Send button on the right. Forms without a message (the forced ones) keep one column. Media queries cannot read custom
+ * properties, so the breakpoint is literal (as in game.css).
+ */
+@media (min-width: 60rem) {
+  .human-turn-form--message {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "message fields"
+      "message bar";
+    gap: var(--space-3) var(--space-6);
+    align-items: start;
+  }
+
+  .human-turn-form--message .human-turn-message {
+    grid-area: message;
+  }
+
+  .human-turn-form--message .human-turn-fields {
+    grid-area: fields;
+  }
+
+  .human-turn-form--message .human-turn-bar {
+    grid-area: bar;
+  }
+}
+
+.human-turn-fields,
+.gift-rows,
+.split-editor {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* One gift: the receiver, the amount, and the button that removes it. */
+.gift-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--field-min), 1fr)) auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+/* Five seats, one amount each: as many columns as fit, then wrapping. */
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--field-min), 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+/* The live line under a split. It keeps its words, and it is set in semibold type, not a colour. */
+.split-status {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}

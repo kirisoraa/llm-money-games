@@ -6,7 +6,14 @@
  */
 
 import type { Seat } from "../../engine/seats.js";
-import type { DiscussionKind, GameId, LogBody, LogEntry, Phase } from "../../engine/types.js";
+import type {
+  DiscussionKind,
+  GameId,
+  LogBody,
+  LogEntry,
+  PendingRequest,
+  Phase,
+} from "../../engine/types.js";
 import type { PlayerSetupView, RunView } from "../../run/projection.js";
 import type { AttemptRecord, TurnRecord } from "../../run/types.js";
 import { formatMoney, seatName } from "../format.js";
@@ -94,6 +101,19 @@ function submittedThisRound(run: RunView, seat: Seat): boolean {
  */
 export function isWaitingForPerson(run: RunView, seat: Seat): boolean {
   return run.status === "waiting-human" && run.setup.players[seat]?.kind === "human";
+}
+
+/**
+ * The request that a person must answer, when this tab shows its game. The projection names the pending request to the
+ * spectator and to the seat that it asks, so the reply form appears for both of them. The form is shown whatever the run's
+ * status, and it takes a reply only while the run waits for a person (see HumanTurnForm).
+ */
+export function personRequestOf(run: RunView, games: readonly GameId[]): PendingRequest | null {
+  const pending = run.game.pending;
+  if (pending === null || !games.includes(pending.game)) {
+    return null;
+  }
+  return run.setup.players[pending.seat]?.kind === "human" ? pending : null;
 }
 
 /**

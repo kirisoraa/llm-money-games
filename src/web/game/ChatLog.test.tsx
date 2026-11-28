@@ -190,6 +190,13 @@ describe("ChatLog", () => {
     expect(items[1]?.classList.contains("chat-item--reasoning")).toBe(true);
   });
 
+  it("names the scroll region of the log with the heading, as a log that can take the focus", () => {
+    render(<ChatLog run={runOf()} games={games} />);
+    const region = screen.getByRole("log", { name: "Chat and reasoning" });
+    expect(region.classList.contains("chat-scroll")).toBe(true);
+    expect(region.getAttribute("tabindex")).toBe("0");
+  });
+
   it("says nothing has happened in a game without entries", () => {
     render(<ChatLog run={runOf()} games={games} />);
     expect(screen.getByText("Nothing has been said or done in this game yet.")).toBeTruthy();
@@ -233,5 +240,124 @@ describe("ChatLog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
     expect(region.scrollTop).toBe(1000);
     expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+  });
+});
+
+describe("ChatLog: the recipients of a gamemaster entry", () => {
+  const boxEmpty = "Your box is empty. You did not win round 1.";
+
+  /** The text of the first gamemaster line of the log. */
+  function gamemasterLine(container: HTMLElement): HTMLElement {
+    const line = container.querySelector<HTMLElement>(".chat-entry .log-text");
+    if (line === null) {
+      throw new Error("The log has no gamemaster line.");
+    }
+    return line;
+  }
+
+  it("names the seat of a private gamemaster entry after the label, in the seat colour, to the spectator", () => {
+    const run = runOf({
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "gm", text: boxEmpty, tag: "result" },
+          { audience: { kind: "seats", seats: [1] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    const line = gamemasterLine(container);
+    expect(line.textContent).toBe(`Gamemaster to Seat 2 · Ben ${boxEmpty}`);
+    const seat = line.querySelector<HTMLElement>(".seat");
+    expect(seat?.textContent).toBe("Seat 2 · Ben");
+    expect(seat?.style.getPropertyValue("--seat-color")).toBe("var(--seat-2)");
+    // The entry keeps the hidden mark that the spectator sees for every private entry.
+    expect(screen.getByRole("img", { name: HIDDEN_LABEL })).toBeTruthy();
+  });
+
+  it("lists every recipient of a gamemaster entry, separated by commas", () => {
+    const run = runOf({
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "gm", text: boxEmpty, tag: "result" },
+          { audience: { kind: "seats", seats: [1, 3] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(gamemasterLine(container).textContent).toBe(
+      `Gamemaster to Seat 2 · Ben, Seat 4 · Dee ${boxEmpty}`,
+    );
+  });
+
+  it("names the recipients of a rules entry too, with the rules in the disclosure", () => {
+    const run = runOf({
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "gm", text: "First sentence. The rest of the rules.", tag: "rules" },
+          { audience: { kind: "seats", seats: [2] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(gamemasterLine(container).textContent).toBe(
+      "Gamemaster to Seat 3 · Cid First sentence.",
+    );
+    expect(container.querySelector("details.rules-full")?.textContent).toContain(
+      "The rest of the rules.",
+    );
+  });
+
+  it("shows the recipients to a viewer of a finished run, who sees every entry", () => {
+    const run = runOf({
+      finished: true,
+      view: { kind: "player", seat: 0 },
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "gm", text: boxEmpty, tag: "result" },
+          { audience: { kind: "seats", seats: [1] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(gamemasterLine(container).textContent).toBe(`Gamemaster to Seat 2 · Ben ${boxEmpty}`);
+  });
+
+  it("leaves the recipients out of a seat's own entry while the run goes on, since the seat sees only its own", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 1 },
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "gm", text: boxEmpty, tag: "result" },
+          { audience: { kind: "seats", seats: [1] } },
+        ),
+      ],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(gamemasterLine(container).textContent).toBe(`Gamemaster ${boxEmpty}`);
+    expect(screen.getByText("Private · Seat 2 · Ben")).toBeTruthy();
+  });
+
+  it("adds no recipients to a public gamemaster entry", () => {
+    const run = runOf({
+      log: [entry(0, "game1", { type: "gm", text: "The draw starts.", tag: "phase" })],
+    });
+    const { container } = render(<ChatLog run={run} games={games} />);
+
+    expect(gamemasterLine(container).textContent).toBe("Gamemaster The draw starts.");
   });
 });

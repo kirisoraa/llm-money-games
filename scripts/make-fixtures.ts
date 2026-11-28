@@ -57,6 +57,8 @@ const MOCK_STRATEGIES: readonly MockStrategy[] = [
   "cooperative",
 ];
 const LLM_SEATS: readonly Seat[] = [1, 3];
+/** The seat that a person plays in the human fixture. The fixture plays its replies with a stand-in. */
+const HUMAN_SEAT: Seat = 1;
 
 const LLM_SETTINGS: Extract<PlayerSetup, { kind: "llm" }>["llm"] = {
   provider: "llamacpp",
@@ -90,10 +92,20 @@ function at<T>(items: readonly T[], index: number): T {
   return item;
 }
 
-/** The setup of a run. `llmSeats` are played by an LLM seat, the others by mock players. */
-function setupOf(seed: string, viewMode: ViewMode, llmSeats: readonly Seat[]): RunSetup {
+/**
+ * The setup of a run. `llmSeats` are played by an LLM seat, `humanSeats` by a person, and the others by mock players.
+ */
+function setupOf(
+  seed: string,
+  viewMode: ViewMode,
+  llmSeats: readonly Seat[],
+  humanSeats: readonly Seat[] = [],
+): RunSetup {
   const players = SEATS.map((seat): PlayerSetup => {
     const name = at(NAMES, seat);
+    if (humanSeats.includes(seat)) {
+      return { kind: "human", name };
+    }
     if (llmSeats.includes(seat)) {
       return { kind: "llm", name, llm: LLM_SETTINGS };
     }
@@ -149,6 +161,23 @@ const FIXTURES: readonly FixtureSpec[] = [
     setup: setupOf("fixture-game3-seed", { kind: "player", seat: 2 }, []),
     play: { kind: "until", test: discussionOf("game3", 2) },
     status: "paused",
+    invalidReply: false,
+  },
+  {
+    // A person sits in Seat 2. The run waits for that person's reply in the Game 1 discussion of round 2, so the reply form
+    // shows for the spectator and for Seat 2's player view. The record is saved as waiting for the person, but the controller
+    // loads a waiting record from disk as paused (see load in src/run/controller.ts), so the app shows it as paused.
+    id: "fixture-human",
+    setup: setupOf("fixture-human-seed", SPECTATOR, [], [HUMAN_SEAT]),
+    play: {
+      kind: "until",
+      test: (state, request) =>
+        request !== null &&
+        request.seat === HUMAN_SEAT &&
+        state.phase.game === "game1" &&
+        state.phase.round === 2,
+    },
+    status: "waiting-human",
     invalidReply: false,
   },
   {
@@ -369,7 +398,9 @@ class Builder {
     };
     record.turns.push(turn);
     const reply: TurnReply = structuredClone(this.mockOf(seat).decide(view, request));
-    if (isLlm) {
+    if (player.kind === "human") {
+      this.humanReply(id, turn, reply);
+    } else if (isLlm) {
       this.llmReply(id, turn, view, reply);
     } else {
       this.mockReply(id, turn, reply);
@@ -382,6 +413,28 @@ class Builder {
       throw new RangeError(`Seat ${seatNumber(seat)} has no mock player.`);
     }
     return mock;
+  }
+
+  /** A person's reply, from a stand-in. It is recorded as a reply of a person (see submitHuman in the controller). */
+  private humanReply(id: string, turn: TurnRecord, reply: TurnReply): void {
+    const applied = applyTurn(this.record.state, turn.seat, reply);
+    if (!applied.ok) {
+      throw new Error(`${id}: a stand-in reply for a person was rejected: ${applied.error}`);
+    }
+    const text = JSON.stringify(reply);
+    const started = this.now();
+    turn.attempts.push({
+      startedAt: started,
+      finishedAt: this.now(),
+      source: "human",
+      messages: null,
+      rawOutput: text,
+      reasoning: null,
+      error: null,
+      failure: null,
+      durationMs: null,
+    });
+    this.accept(turn, reply, text, applied.state);
   }
 
   private mockReply(id: string, turn: TurnRecord, reply: TurnReply): void {
