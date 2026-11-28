@@ -5,7 +5,8 @@
  * switch from a player view that would show more secrets waits for the user's answer (see runHash.ts).
  */
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import type { RunView } from "../run/projection.js";
 import { SeatText } from "./components/SeatLabel.js";
 import { TabList, panelElementId, tabElementId } from "./components/TabList.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
@@ -14,6 +15,7 @@ import { isLiveStatus, statusLabel } from "./format.js";
 import { Announcer } from "./game/Announcer.js";
 import { GameLayout } from "./game/GameLayout.js";
 import { Game1Panel } from "./game/game1/Game1Panel.js";
+import { Game2Panel } from "./game/game2/Game2Panel.js";
 import { useRunSelection } from "./runHash.js";
 import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
@@ -21,6 +23,21 @@ import { useRun } from "./useRun.js";
 import { useTheme } from "./theme.js";
 
 const TAB_PREFIX = "sections";
+
+/** The visualisation slot of a game tab: the game's own panel, or nothing for a tab that has none, or no run. */
+function visualOf(tab: TabId, run: RunView | null): ReactNode {
+  if (run === null) {
+    return null;
+  }
+  switch (tab) {
+    case "game1":
+      return <Game1Panel run={run} />;
+    case "game2":
+      return <Game2Panel run={run} />;
+    default:
+      return null;
+  }
+}
 
 export function App() {
   const selection = useRunSelection();
@@ -123,7 +140,7 @@ export function App() {
                 run={run}
                 loading={loading}
                 error={error}
-                visual={tab.id === "game1" && run !== null ? <Game1Panel run={run} /> : null}
+                visual={visualOf(tab.id, run)}
               />
             )}
           </section>

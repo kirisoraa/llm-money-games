@@ -181,7 +181,7 @@ describe("Game1Panel: the spectator", () => {
     );
   });
 
-  it("shows a round that is not drawn as not drawn, with no draw to play", () => {
+  it("shows the open round of the run as in progress, with no draw to play", () => {
     const open = gameOneRun({
       view: { kind: "spectator" },
       rounds: [
@@ -198,14 +198,68 @@ describe("Game1Panel: the spectator", () => {
     });
     const { container } = render(<Game1Panel run={open} />);
     const table = ledger();
-    expect(rowCells(table, "Status")).toEqual(["Not drawn", "Not started", "Not started"]);
+    expect(rowCells(table, "Status")).toEqual(["In progress", "Not started", "Not started"]);
     expect(rowCells(table, "Winner")).toEqual(["Not drawn", "Not drawn", "Not drawn"]);
     expect(rowCells(table, "Seat 1 · Ann")).toEqual(["4 tickets —", "— —", "— —"]);
-    expect(rowCells(table, "Seat 2 · Ben")).toEqual(["Not entered —", "— —", "— —"]);
+    // Seat 2 has not submitted, so its box reads Waiting, and seat 1 has its count.
+    expect(rowCells(table, "Seat 2 · Ben")).toEqual(["Waiting —", "— —", "— —"]);
     expect(container.querySelector(".game1-draws")).toBeNull();
     expect(container.querySelector(".game1-medal")?.textContent).toBe(
       "Round 3 medalNot drawn yet.",
     );
+  });
+
+  it("reads Submitted with the hidden mark for each other seat that has submitted in the open round", () => {
+    const open = gameOneRun({
+      view: { kind: "player", seat: 2 },
+      rounds: [
+        {
+          round: 1,
+          tickets: [null, 3, null, null, null],
+          total: 0,
+          winner: null,
+          prize: 0,
+          resolved: false,
+        },
+      ],
+      log: [
+        entry(1, "game1", { type: "submitted", seat: 0 }),
+        entry(2, "game1", { type: "submitted", seat: 1 }),
+      ],
+    });
+    render(<Game1Panel run={open} />);
+    const table = ledger();
+    expect(rowCells(table, "Seat 1 · Ann")).toEqual(["Submitted —", "— —", "— —"]);
+    expect(rowCells(table, "Seat 2 · Ben")).toEqual(["3 tickets —", "— —", "— —"]);
+    expect(rowCells(table, "Seat 3 · Cid")).toEqual(["Waiting —", "— —", "— —"]);
+    // The viewer is Seat 3. Seat 1's Submitted stands for a count that stays secret from Seat 3, so it carries the mark.
+    // Seat 2's count is a value, and Seat 3 reads Waiting, with no mark.
+    expect(hiddenIn(table, "Seat 1 · Ann")).toBe(1);
+    expect(hiddenIn(table, "Seat 2 · Ben")).toBe(0);
+    expect(hiddenIn(table, "Seat 3 · Cid")).toBe(0);
+  });
+
+  it("shows an unresolved round that is not the open round as not drawn", () => {
+    const run = gameOneRun({
+      view: { kind: "spectator" },
+      rounds: [
+        {
+          round: 1,
+          tickets: [4, null, null, null, null],
+          total: 0,
+          winner: null,
+          prize: 0,
+          resolved: false,
+        },
+      ],
+      log: [],
+    });
+    const later = {
+      ...run,
+      game: { ...run.game, phase: { game: "game2" as const, round: 1, discussion: null } },
+    };
+    render(<Game1Panel run={later} />);
+    expect(rowCells(ledger(), "Status")).toEqual(["Not drawn", "Not started", "Not started"]);
   });
 });
 

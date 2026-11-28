@@ -31,6 +31,7 @@ interface Game1PanelProps {
 
 const STATUS_LABELS: Record<RoundRow["status"], string> = {
   "not-started": "Not started",
+  "in-progress": "In progress",
   "not-drawn": "Not drawn",
   drawn: "Drawn",
 };
@@ -68,7 +69,7 @@ function CellContent<T>({ cell, show }: { cell: Cell<T>; show: (value: T) => Rea
 
 /** The round 3 medal. The medal winner is public, so a hidden value does not occur, and no winner means nobody won. */
 function MedalLine({ row, names }: { row: RoundRow | undefined; names: readonly string[] }) {
-  if (row === undefined || row.status === "not-started" || row.status === "not-drawn") {
+  if (row === undefined || row.status !== "drawn") {
     return <span>Not drawn yet.</span>;
   }
   switch (row.winner.kind) {

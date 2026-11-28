@@ -2,8 +2,8 @@
  * The pure parts of the Game 1 panel (see docs/RULES.md, section 4): what each cell of the ledger may show to the
  * viewer, and which log entry plays the draw of each round. Nothing here touches the DOM, so the privacy rules can be
  * tested without the browser. The input is always a projection (RunView), so every value is already what the viewer
- * may see. A null value is hidden from the viewer, except where the view shows it as empty (see ticketsCell). The
- * spectator of a run that is not finished also sees values that the players may not see: those carry a mark (see
+ * may see. A null value is hidden from the viewer, except where the view shows a label in its place (see ticketsCell).
+ * The spectator of a run that is not finished also sees values that the players may not see: those carry a mark (see
  * Game1Access.marks).
  */
 
@@ -51,7 +51,11 @@ export interface SeatCell {
 /** One round of the ledger. */
 export interface RoundRow {
   round: number;
-  status: "not-started" | "not-drawn" | "drawn";
+  /**
+   * not-started: no record yet. in-progress: the open round of the run, whose draw has not been made. not-drawn: an
+   * unresolved round that is not the open round of the run. drawn: resolved.
+   */
+  status: "not-started" | "in-progress" | "not-drawn" | "drawn";
   /** The advertised prize of the round (see RULES.md, section 4.1). It is public, so it is never hidden. */
   prize: Cell<Cents>;
   /** The winner's payout: the prize divided by the total tickets, rounded down (see resolveDraw). */
@@ -113,13 +117,47 @@ function marking<T>(cell: Cell<T>, marked: boolean): Cell<T> {
   return { ...cell, marked: true };
 }
 
+/** The open round's view of one seat's box: whether the seat has submitted in the round (see submittedIn). */
+interface OpenBox {
+  submitted: boolean;
+}
+
+/** True when the log has the seat's public submission in the round. */
+function submittedIn(run: RunView, round: number, seat: Seat): boolean {
+  return run.game.log.some(
+    (entry) =>
+      entry.game === "game1" &&
+      entry.round === round &&
+      entry.body.type === "submitted" &&
+      entry.body.seat === seat,
+  );
+}
+
 /**
- * A seat's ticket count. A null value is an empty box that is not entered yet, when the viewer may see the whole game
- * or owns the box. Otherwise the count is hidden: a player never sees another seat's count before the run ends.
+ * A seat's ticket count. A count that the view may see is the value, with the spectator's mark where the players may not
+ * see it. In the open round, a count that the view does not show reads "Submitted" once the seat has submitted, and
+ * "Waiting" before that. The submission is public (the log's submitted entry is for the public discussion), so the
+ * "Waiting" label is the same for every viewer and carries no mark. "Submitted" stands in for a count that stays secret,
+ * so a viewer who is not that seat sees it with the compact mark; the seat's own box carries none. Outside the open round,
+ * a box that is empty reads "Not entered" to a viewer who may see the whole game or owns the box. Any other count is
+ * hidden: a player never sees another seat's count before the run ends.
  */
-function ticketsCell(tickets: number | null, seat: Seat, access: Game1Access): Cell<number> {
+function ticketsCell(
+  tickets: number | null,
+  seat: Seat,
+  access: Game1Access,
+  open: OpenBox | null,
+): Cell<number> {
   if (tickets !== null) {
     return marking({ kind: "value", value: tickets }, access.marks);
+  }
+  if (open !== null) {
+    if (!open.submitted) {
+      return { kind: "empty", label: "Waiting" };
+    }
+    return access.viewer === seat
+      ? { kind: "empty", label: "Submitted" }
+      : { kind: "empty", label: "Submitted", marked: true };
   }
   if (access.all || access.viewer === seat) {
     return marking({ kind: "empty", label: "Not entered" }, access.marks);
@@ -186,6 +224,18 @@ function payoutCell(record: Game1RoundView, access: Game1Access): Cell<Cents> {
   return marking({ kind: "value", value: record.prize }, access.marks);
 }
 
+/**
+ * The status of a round that has a record. An unresolved round is in progress while the run is at that round of Game 1,
+ * and not drawn otherwise.
+ */
+function statusOf(run: RunView, record: Game1RoundView): RoundRow["status"] {
+  if (record.resolved) {
+    return "drawn";
+  }
+  const { game, round } = run.game.phase;
+  return game === "game1" && round === record.round ? "in-progress" : "not-drawn";
+}
+
 /** One round of the ledger, as the viewer may see it. A round that has not started has empty cells. */
 export function roundRow(run: RunView, round: number, access: Game1Access): RoundRow {
   const record = roundRecord(run, round);
@@ -205,16 +255,23 @@ export function roundRow(run: RunView, round: number, access: Game1Access): Roun
       })),
     };
   }
+  const status = statusOf(run, record);
+  const open = status === "in-progress";
   return {
     round,
-    status: record.resolved ? "drawn" : "not-drawn",
+    status,
     prize,
     payout: payoutCell(record, access),
     winner: winnerCell(record, access),
     total: totalCell(record, access),
     seats: SEATS.map((seat) => ({
       seat,
-      tickets: ticketsCell(record.tickets[seat] ?? null, seat, access),
+      tickets: ticketsCell(
+        record.tickets[seat] ?? null,
+        seat,
+        access,
+        open ? { submitted: submittedIn(run, round, seat) } : null,
+      ),
       result: resultCell(record, seat, access),
     })),
   };

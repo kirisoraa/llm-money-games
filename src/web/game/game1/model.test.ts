@@ -142,11 +142,35 @@ describe("the spectator's ledger", () => {
     expect(notStarted.seats.every((cell) => cell.tickets.kind === "empty")).toBe(true);
 
     const open = roundRow(run, 1, SPECTATOR);
-    expect(open.status).toBe("not-drawn");
+    expect(open.status).toBe("in-progress");
     expect(open.total).toEqual({ kind: "empty", label: "—" });
-    // An empty box is a value of another seat that the players may not see, so it is marked.
-    expect(open.seats[1]?.tickets).toEqual({ kind: "empty", label: "Not entered", marked: true });
+    // A seat that has not submitted reads Waiting. The submission is public, so the label carries no mark.
+    expect(open.seats[1]?.tickets).toEqual({ kind: "empty", label: "Waiting" });
     expect(open.seats[1]?.result).toEqual({ kind: "empty", label: "—" });
+  });
+
+  it("reads Submitted for a seat that has submitted in the open round, and its count where the spectator sees it", () => {
+    const run = gameOneRun({
+      view: { kind: "spectator" },
+      rounds: [
+        {
+          round: 1,
+          tickets: [4, null, null, null, null],
+          total: 0,
+          winner: null,
+          prize: 0,
+          resolved: false,
+        },
+      ],
+      log: [
+        entry(1, "game1", { type: "submitted", seat: 0 }),
+        // A submission in another round does not count for this round.
+        entry(2, "game1", { type: "submitted", seat: 1 }, { round: 2 }),
+      ],
+    });
+    const row = roundRow(run, 1, SPECTATOR);
+    expect(row.seats[0]?.tickets).toEqual({ kind: "value", value: 4, marked: true });
+    expect(row.seats[1]?.tickets).toEqual({ kind: "empty", label: "Waiting" });
   });
 });
 
@@ -188,7 +212,7 @@ describe("a seat's ledger, while the run goes on", () => {
     expect(row.seats[0]?.result).toEqual({ kind: "value", value: "lost" });
   });
 
-  it("shows its own box as not entered when the round is open and the seat has not submitted", () => {
+  it("shows its own box as waiting when the round is open and the seat has not submitted", () => {
     const open = gameOneRun({
       view: { kind: "player", seat: 1 },
       rounds: [
@@ -204,8 +228,51 @@ describe("a seat's ledger, while the run goes on", () => {
       log: [],
     });
     const row = roundRow(open, 1, SEAT2);
-    expect(row.seats[1]?.tickets).toEqual({ kind: "empty", label: "Not entered" });
-    expect(row.seats[0]?.tickets).toEqual({ kind: "hidden" });
+    expect(row.seats[1]?.tickets).toEqual({ kind: "empty", label: "Waiting" });
+    // Another seat that has not submitted is Waiting to every viewer, and its count is not in the view either.
+    expect(row.seats[0]?.tickets).toEqual({ kind: "empty", label: "Waiting" });
+  });
+
+  it("shows another seat that has submitted as Submitted with the mark, since its count stays secret", () => {
+    const open = gameOneRun({
+      view: { kind: "player", seat: 1 },
+      rounds: [
+        {
+          round: 1,
+          tickets: [null, 2, null, null, null],
+          total: 0,
+          winner: null,
+          prize: 0,
+          resolved: false,
+        },
+      ],
+      log: [entry(1, "game1", { type: "submitted", seat: 0 })],
+    });
+    const row = roundRow(open, 1, SEAT2);
+    expect(row.seats[0]?.tickets).toEqual({ kind: "empty", label: "Submitted", marked: true });
+    expect(row.seats[1]?.tickets).toEqual({ kind: "value", value: 2 });
+    expect(row.seats[2]?.tickets).toEqual({ kind: "empty", label: "Waiting" });
+    expect(rowHasMark(row)).toBe(true);
+  });
+
+  it("shows the seat's own Submitted without a mark, since its own count is its own", () => {
+    const open = gameOneRun({
+      view: { kind: "player", seat: 1 },
+      rounds: [
+        {
+          round: 1,
+          tickets: [null, null, null, null, null],
+          total: 0,
+          winner: null,
+          prize: 0,
+          resolved: false,
+        },
+      ],
+      log: [entry(1, "game1", { type: "submitted", seat: 1 })],
+    });
+    const row = roundRow(open, 1, SEAT2);
+    expect(row.seats[1]?.tickets).toEqual({ kind: "empty", label: "Submitted" });
+    expect(rowHasMark(row)).toBe(false);
   });
 
   it("shows the winner's own total and payout to the winner, with no marks", () => {
