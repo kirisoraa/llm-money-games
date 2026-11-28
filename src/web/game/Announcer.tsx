@@ -1,6 +1,6 @@
 /**
- * The announcer: a polite live region, out of sight, that reads each new submission, reveal and transfer once. The
- * first projection that loads is the baseline, so the entries already in the log are not read out. The baseline
+ * The announcer: a polite live region, out of sight, that reads each new submission, reveal, result and transfer once.
+ * The first projection that loads is the baseline, so the entries already in the log are not read out. The baseline
  * starts again whenever the view changes, so a switch of view that reveals older entries reads none of them. The app
  * renders one announcer for the open run, keyed by the run id, so a new run starts a new baseline.
  *

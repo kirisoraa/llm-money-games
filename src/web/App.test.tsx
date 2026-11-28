@@ -169,6 +169,38 @@ describe("App", () => {
     expect(viewSelect().value).toBe("spectator");
   });
 
+  it("hides the current turn in the header from a viewer outside the open vote", async () => {
+    window.location.hash = "#run=abc";
+    const run = projection("game5", { activeSeat: 0, view: { kind: "player", seat: 2 } }) as {
+      game: { phase: unknown };
+    };
+    run.game.phase = {
+      game: "game5",
+      round: null,
+      discussion: {
+        kind: "vote",
+        participants: [0, 1, 3, 4],
+        deciders: [0, 1, 3, 4],
+        finished: [],
+        turnsUsed: 0,
+        turnLimit: 10,
+        cursor: 0,
+        forced: false,
+      },
+    };
+    routeApi(run);
+    render(<App />);
+
+    // Each game tab renders the banner of the run, so the text is found in more than one place.
+    expect((await screen.findAllByText("The other players are voting.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Current turn")).toBeNull();
+    const signalTexts = Array.from(
+      document.querySelectorAll(".tag--signal"),
+      (tag) => tag.textContent,
+    );
+    expect(signalTexts).not.toContain("Seat 1 · Ann");
+  });
+
   it("announces a run load once, in the app's notice, and the game tab adds no second status", async () => {
     window.location.hash = "#run=abc";
     // The run never arrives, so the load stays on screen.

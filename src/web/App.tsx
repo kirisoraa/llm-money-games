@@ -18,6 +18,8 @@ import { Game1Panel } from "./game/game1/Game1Panel.js";
 import { Game2Panel } from "./game/game2/Game2Panel.js";
 import { Game3Panel } from "./game/game3/Game3Panel.js";
 import { Game4Panel } from "./game/game4/Game4Panel.js";
+import { Game5Panel } from "./game/game5/Game5Panel.js";
+import { outsideDiscussionOf } from "./game/model.js";
 import { useRunSelection } from "./runHash.js";
 import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
@@ -40,6 +42,8 @@ function visualOf(tab: TabId, run: RunView | null): ReactNode {
       return <Game3Panel run={run} />;
     case "game4":
       return <Game4Panel run={run} />;
+    case "game5":
+      return <Game5Panel run={run} />;
     default:
       return null;
   }
@@ -83,7 +87,7 @@ export function App() {
               )}
             </dd>
           </div>
-          {run !== null && run.activeSeat !== null && (
+          {run !== null && run.activeSeat !== null && outsideDiscussionOf(run) === null && (
             <div>
               <dt>Current turn</dt>
               <dd>

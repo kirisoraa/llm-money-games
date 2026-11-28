@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunView } from "../../run/projection.js";
 import { discussion, runOf } from "./__fixtures__/runView.js";
 import { PhaseBanner } from "./PhaseBanner.js";
 
@@ -104,5 +105,122 @@ describe("PhaseBanner", () => {
     );
     expect(screen.getByText("The run has finished.")).toBeTruthy();
     expect(screen.getByText("No discussion is open")).toBeTruthy();
+  });
+
+  it("hides the turns and the speaker from a viewer outside the vote, and says the other players are voting", () => {
+    const { container } = render(
+      <PhaseBanner
+        run={runOf({
+          view: { kind: "player", seat: 2 },
+          status: "running",
+          activeSeat: 3,
+          updatedAt: "2026-01-31T14:58:30.000Z",
+          phase: {
+            game: "game5",
+            round: null,
+            discussion: discussion({
+              kind: "vote",
+              participants: [0, 1, 3, 4],
+              deciders: [0, 1, 3, 4],
+              turnsUsed: 2,
+              turnLimit: 10,
+            }),
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText("The other players are voting.")).toBeTruthy();
+    expect(screen.getByText("Vote on the split")).toBeTruthy();
+    expect(screen.queryByText("Turns used")).toBeNull();
+    expect(screen.queryByText(/2 of 10/)).toBeNull();
+    expect(screen.queryByText(/Dee/)).toBeNull();
+    expect(screen.queryByText(/is thinking/)).toBeNull();
+    expect(container.querySelector(".elapsed")).toBeNull();
+  });
+
+  it("hides the speaker of a vote even when a person is waited for", () => {
+    const { container } = render(
+      <PhaseBanner
+        run={runOf({
+          view: { kind: "player", seat: 2 },
+          status: "waiting-human",
+          activeSeat: 3,
+          phase: {
+            game: "game5",
+            round: null,
+            discussion: discussion({
+              kind: "vote",
+              participants: [0, 1, 3, 4],
+              deciders: [0, 1, 3, 4],
+            }),
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText("The other players are voting.")).toBeTruthy();
+    expect(container.textContent).not.toContain("waiting for a person");
+    expect(container.textContent).not.toContain("Dee");
+  });
+
+  it("says other players are talking to a viewer outside a discussion that is not a vote", () => {
+    render(
+      <PhaseBanner
+        run={runOf({
+          view: { kind: "player", seat: 2 },
+          status: "running",
+          activeSeat: 0,
+          phase: {
+            game: "game1",
+            round: 1,
+            discussion: discussion({ participants: [0, 1, 3, 4], turnsUsed: 1 }),
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText("Other players are talking.")).toBeTruthy();
+    expect(screen.queryByText("Turns used")).toBeNull();
+  });
+
+  it("shows the turns and the speaker to a participant of the vote, and to the spectator", () => {
+    const vote = (view: RunView["view"]) =>
+      runOf({
+        view,
+        status: "running",
+        activeSeat: 1,
+        updatedAt: "2026-01-31T14:58:30.000Z",
+        phase: {
+          game: "game5",
+          round: null,
+          discussion: discussion({
+            kind: "vote",
+            participants: [0, 1, 3, 4],
+            deciders: [0, 1, 3, 4],
+            turnsUsed: 2,
+            turnLimit: 10,
+          }),
+        },
+      });
+    const { rerender } = render(<PhaseBanner run={vote({ kind: "player", seat: 0 })} />);
+    expect(screen.getByText("2 of 10")).toBeTruthy();
+    expect(screen.getByText(/· Ben is thinking/)).toBeTruthy();
+
+    rerender(<PhaseBanner run={vote({ kind: "spectator" })} />);
+    expect(screen.getByText("2 of 10")).toBeTruthy();
+    expect(screen.queryByText("The other players are voting.")).toBeNull();
+  });
+
+  it("shows no round label when the phase has no round", () => {
+    const { container } = render(
+      <PhaseBanner
+        run={runOf({
+          status: "finished",
+          finished: true,
+          phase: { game: "final", round: null, discussion: null },
+        })}
+      />,
+    );
+    expect(screen.queryByText("No round")).toBeNull();
+    expect(container.querySelector(".eyebrow")).toBeNull();
   });
 });

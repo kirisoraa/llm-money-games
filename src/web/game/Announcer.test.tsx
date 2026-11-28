@@ -94,6 +94,28 @@ describe("Announcer", () => {
     expect(liveText(container)).toBe("Seat 4 · Dee submitted a choice.");
   });
 
+  it("reads a gamemaster result once, and not a private result", () => {
+    const first = runOf({ log: [entry(0, "game5", { type: "submitted", seat: 0 })] });
+    const { container, rerender } = render(<Announcer run={first} />);
+
+    const second = runOf({
+      log: [
+        ...first.game.log,
+        entry(1, "game5", { type: "gm", text: "Binding proposal 1 is accepted.", tag: "result" }),
+        entry(2, "game5", {
+          type: "gm",
+          text: "Your amount in binding proposal 1 is $10.00.",
+          tag: "private-result",
+        }),
+      ],
+    });
+    rerender(<Announcer run={second} />);
+    expect(liveText(container)).toBe("Binding proposal 1 is accepted.");
+
+    rerender(<Announcer run={second} />);
+    expect(liveText(container)).toBe("Binding proposal 1 is accepted.");
+  });
+
   it("reads nothing already in the log when the run opens", () => {
     const log = [
       entry(0, "game1", { type: "submitted", seat: 0 }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscussionKind } from "../../engine/types.js";
+import type { RunView } from "../../run/projection.js";
 import { engineRequest } from "./__fixtures__/engineRequests.js";
 import {
   NAMES,
@@ -23,6 +24,7 @@ import {
   hasStarted,
   phaseTitle,
   isWaitingForPerson,
+  outsideDiscussionOf,
   personRequestOf,
   playerTypeLabel,
   seatStatus,
@@ -156,6 +158,90 @@ describe("seatStatus", () => {
   });
 });
 
+/**
+ * A Game 5 vote, with Seats 1, 2, 4 and 5 as the voters and Seat 3 as the holder outside the vote. Seat 1 has voted,
+ * and Seat 2 is the one who is thinking.
+ */
+function voteRun(view: RunView["view"]): RunView {
+  return runOf({
+    view,
+    status: "running",
+    activeSeat: 1,
+    phase: {
+      game: "game5",
+      round: null,
+      discussion: discussion({
+        kind: "vote",
+        participants: [0, 1, 3, 4],
+        deciders: [0, 1, 3, 4],
+        finished: [0],
+        turnsUsed: 2,
+        turnLimit: 10,
+      }),
+    },
+    log: [entry(0, "game5", { type: "submitted", seat: 0 }, { round: null })],
+  });
+}
+
+describe("outsideDiscussionOf", () => {
+  it("names the open discussion to a seat that does not take part in it", () => {
+    const run = voteRun({ kind: "player", seat: 2 });
+    expect(outsideDiscussionOf(run)?.kind).toBe("vote");
+  });
+
+  it("names nothing to a participant, to the spectator, when no discussion is open, or once the run has finished", () => {
+    expect(outsideDiscussionOf(voteRun({ kind: "player", seat: 0 }))).toBeNull();
+    expect(outsideDiscussionOf(voteRun({ kind: "spectator" }))).toBeNull();
+    const noDiscussion = runOf({
+      view: { kind: "player", seat: 2 },
+      phase: { game: "game2", round: 1, discussion: null },
+    });
+    expect(outsideDiscussionOf(noDiscussion)).toBeNull();
+    const finished = runOf({
+      view: { kind: "player", seat: 2 },
+      finished: true,
+      status: "finished",
+      phase: { game: "final", round: null, discussion: discussion({ participants: [0, 1] }) },
+    });
+    expect(outsideDiscussionOf(finished)).toBeNull();
+  });
+});
+
+describe("seatStatus outside a discussion", () => {
+  it("shows each voter as voting to the holder, with no thinking, submitted or done word", () => {
+    const run = voteRun({ kind: "player", seat: 2 });
+    expect(seatStatus(run, 0)).toBe("voting");
+    expect(seatStatus(run, 1)).toBe("voting");
+    expect(seatStatus(run, 3)).toBe("voting");
+    // The holder is not a voter, so its own status is its own: it is not asked, and it has no turn in the vote.
+    expect(seatStatus(run, 2)).toBe("idle");
+  });
+
+  it("shows the voters' statuses as they are to a voter and to the spectator", () => {
+    expect(seatStatus(voteRun({ kind: "player", seat: 0 }), 0)).toBe("submitted");
+    expect(seatStatus(voteRun({ kind: "player", seat: 0 }), 1)).toBe("thinking");
+    expect(seatStatus(voteRun({ kind: "spectator" }), 1)).toBe("thinking");
+  });
+
+  it("keeps a seat's error, which the projection shows to every viewer", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 2 },
+      status: "error",
+      error: { kind: "invalid-reply", seat: 1, message: "hidden", at: "2026-01-31T15:00:00.000Z" },
+      phase: {
+        game: "game5",
+        round: null,
+        discussion: discussion({
+          kind: "vote",
+          participants: [0, 1, 3, 4],
+          deciders: [0, 1, 3, 4],
+        }),
+      },
+    });
+    expect(seatStatus(run, 1)).toBe("error");
+  });
+});
+
 describe("chatItems", () => {
   it("keeps the entries of the given games, in log order", () => {
     const run = runOf({
@@ -235,6 +321,18 @@ describe("announcements", () => {
     expect(announcementsAfter(next, NAMES, second.watermark).messages).toEqual([]);
   });
 
+  it("reads a result once, with the same watermark rules as the other announcements", () => {
+    const before = [entry(0, "game5", { type: "submitted", seat: 0 })];
+    const first = announcementsAfter(before, NAMES, null);
+    const next = [
+      ...before,
+      entry(1, "game5", { type: "gm", text: "Binding proposal 1 is rejected.", tag: "result" }),
+    ];
+    const second = announcementsAfter(next, NAMES, first.watermark);
+    expect(second.messages).toEqual(["Binding proposal 1 is rejected."]);
+    expect(announcementsAfter(next, NAMES, second.watermark).messages).toEqual([]);
+  });
+
   it("reads an empty log as a baseline of -1", () => {
     expect(announcementsAfter([], NAMES, null)).toEqual({ messages: [], watermark: -1 });
   });
@@ -301,6 +399,29 @@ describe("announcementOf", () => {
   it("does not read a gamemaster message that is not a reveal", () => {
     expect(
       announcementOf(entry(0, "game1", { type: "gm", text: "rules", tag: "rules" }), NAMES),
+    ).toBeNull();
+  });
+
+  it("reads a gamemaster result as it is written, and not a private result", () => {
+    expect(
+      announcementOf(
+        entry(0, "game5", {
+          type: "gm",
+          text: "Binding proposal 1 is accepted.",
+          tag: "result",
+        }),
+        NAMES,
+      ),
+    ).toBe("Binding proposal 1 is accepted.");
+    expect(
+      announcementOf(
+        entry(0, "game5", {
+          type: "gm",
+          text: "Your amount in binding proposal 1 is $10.00.",
+          tag: "private-result",
+        }),
+        NAMES,
+      ),
     ).toBeNull();
   });
 

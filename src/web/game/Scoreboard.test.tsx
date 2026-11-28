@@ -175,6 +175,58 @@ describe("Scoreboard", () => {
     expect(rows()[0]?.getAttribute("aria-current")).toBeNull();
   });
 
+  it("shows each voter as voting to the holder outside the vote, with no speaker and no progress", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 2 },
+      status: "running",
+      activeSeat: 1,
+      phase: {
+        game: "game5",
+        round: null,
+        discussion: discussion({
+          kind: "vote",
+          participants: [0, 1, 3, 4],
+          deciders: [0, 1, 3, 4],
+          finished: [0],
+        }),
+      },
+      log: [entry(0, "game5", { type: "submitted", seat: 0 }, { round: null })],
+    });
+    render(<Scoreboard run={run} />);
+
+    expect(cellsOf(rows()[0] as HTMLElement)[4]).toBe("Voting");
+    expect(cellsOf(rows()[1] as HTMLElement)[4]).toBe("Voting");
+    expect(cellsOf(rows()[2] as HTMLElement)[4]).toBe("Idle");
+    expect(cellsOf(rows()[3] as HTMLElement)[4]).toBe("Voting");
+    expect(screen.queryByText("Thinking")).toBeNull();
+    expect(document.querySelector('[aria-current="true"]')).toBeNull();
+    expect(document.querySelector(".speaker-highlight")).toBeNull();
+  });
+
+  it("shows a voter its own vote room's statuses, with the speaker highlight", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 0 },
+      status: "running",
+      activeSeat: 1,
+      phase: {
+        game: "game5",
+        round: null,
+        discussion: discussion({
+          kind: "vote",
+          participants: [0, 1, 3, 4],
+          deciders: [0, 1, 3, 4],
+          finished: [0],
+        }),
+      },
+      log: [entry(0, "game5", { type: "submitted", seat: 0 }, { round: null })],
+    });
+    render(<Scoreboard run={run} />);
+
+    expect(cellsOf(rows()[0] as HTMLElement)[4]).toBe("Submitted");
+    expect(cellsOf(rows()[1] as HTMLElement)[4]).toBe("Thinking");
+    expect(rows()[1]?.getAttribute("aria-current")).toBe("true");
+  });
+
   it("names the holder of the briefcase when it is known, and says it is not known before", () => {
     const { rerender } = render(<Scoreboard run={runOf()} />);
     expect(screen.getByText(/holder not known yet/)).toBeTruthy();

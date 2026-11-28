@@ -229,6 +229,20 @@ const FIXTURES: readonly FixtureSpec[] = [
     invalidReply: false,
   },
   {
+    // The seed is one where the holder takes the car at once, in the first negotiation. Game 5 has no proposal, and the
+    // record holds the car outcome, which the Game 5 panel shows with Reveal.
+    id: "fixture-car",
+    setup: setupOf("fixture-car-seed-1", SPECTATOR, []),
+    play: {
+      kind: "until",
+      test: (state) =>
+        state.games.game5?.outcome === "car" &&
+        state.games.game5.attempts.every((attempt) => attempt.proposal === null),
+    },
+    status: "paused",
+    invalidReply: false,
+  },
+  {
     id: "fixture-finished",
     setup: setupOf("fixture-finished-seed", SPECTATOR, []),
     play: { kind: "end" },

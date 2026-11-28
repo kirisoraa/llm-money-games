@@ -2,8 +2,9 @@
  * The scoreboard: one row per seat, with the seat, its player type, the money, the Game 3 stack when Game 3 is open,
  * the medals and the status. A value that the viewer may not see uses the shared hidden treatment: a compact mark in
  * the cell, before the amount, so the amounts stay right-aligned in one column. The marks are not tab stops: one legend
- * line under the table explains them, when a mark is shown. The seat that speaks now gets the speaker highlight. The briefcase amount
- * is shown under the table, with its holder when known.
+ * line under the table explains them, when a mark is shown. The seat that speaks now gets the speaker highlight. The
+ * briefcase amount is shown under the table, with its holder when known. A viewer outside the open discussion gets no
+ * speaker highlight, and the participants show the discussion's word in their status (see outsideDiscussionOf).
  */
 
 import { useId } from "react";
@@ -12,7 +13,13 @@ import type { RunView } from "../../run/projection.js";
 import { SeatLabel } from "../components/SeatLabel.js";
 import { HiddenValue } from "../components/HiddenValue.js";
 import { formatMoney, seatName } from "../format.js";
-import { briefcaseHolder, playerTypeLabel, SEAT_STATUS_LABELS, seatStatus } from "./model.js";
+import {
+  briefcaseHolder,
+  outsideDiscussionOf,
+  playerTypeLabel,
+  SEAT_STATUS_LABELS,
+  seatStatus,
+} from "./model.js";
 
 interface ScoreboardProps {
   run: RunView;
@@ -65,6 +72,7 @@ export function Scoreboard({ run }: ScoreboardProps) {
   const balancesMarked = spectator && run.setup.balanceVisibility === "private" && !game.finished;
   // The Game 3 stacks are secret from the players, so the spectator sees them with the hidden treatment.
   const holder = briefcaseHolder(run);
+  const outside = outsideDiscussionOf(run);
   const rows: Seat[] = SEATS.slice();
   const anyMark = rows.some(
     (seat) =>
@@ -99,7 +107,7 @@ export function Scoreboard({ run }: ScoreboardProps) {
           </thead>
           <tbody>
             {rows.map((seat) => {
-              const speaker = activeSeat === seat;
+              const speaker = activeSeat === seat && outside === null;
               const status = seatStatus(run, seat);
               return (
                 <tr

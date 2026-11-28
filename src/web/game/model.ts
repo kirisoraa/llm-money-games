@@ -8,6 +8,7 @@
 import type { Seat } from "../../engine/seats.js";
 import type {
   DiscussionKind,
+  DiscussionState,
   GameId,
   LogBody,
   LogEntry,
@@ -55,8 +56,12 @@ export function hasStarted(run: RunView, tab: GameTab): boolean {
   return orderOf(run.game.phase.game) >= first;
 }
 
-/** The status of one seat, as the scoreboard shows it. */
-export type SeatStatus = "thinking" | "waiting-human" | "submitted" | "done" | "idle" | "error";
+/**
+ * The status of one seat, as the scoreboard shows it. `voting` and `talking` are the statuses of the participants of an
+ * open discussion, for a viewer outside it (see outsideDiscussionOf): they name no speaker and no progress.
+ */
+export type SeatStatus =
+  "thinking" | "waiting-human" | "submitted" | "done" | "idle" | "error" | "voting" | "talking";
 
 /** The label of each seat status. */
 export const SEAT_STATUS_LABELS: Record<SeatStatus, string> = {
@@ -66,6 +71,8 @@ export const SEAT_STATUS_LABELS: Record<SeatStatus, string> = {
   done: "Done",
   idle: "Idle",
   error: "Error",
+  voting: "Voting",
+  talking: "Talking",
 };
 
 /** The player's type, as the scoreboard shows it: the model, the person, or the mock strategy. */
@@ -117,14 +124,34 @@ export function personRequestOf(run: RunView, games: readonly GameId[]): Pending
 }
 
 /**
- * The status of a seat. An error of the seat comes first, then the seat that must reply now (a person waits while
- * the run is waiting for one, otherwise a seat that is asked is thinking while the run runs), then the seats of the
- * discussion that have finished: submitted in this round, or done. A seat that is not asked and has finished nothing
- * is idle. A finished run shows every seat as done.
+ * The open discussion, when the viewer is a seat that does not take part in it. A viewer outside the discussion must
+ * not learn who speaks, how many turns are used, or which participant has finished: the holder is outside a Game 5
+ * vote, for example. Null for the spectator, when no discussion is open, when the viewer takes part, and once the run
+ * has finished (a finished run shows everything, see projection.ts).
+ */
+export function outsideDiscussionOf(run: RunView): DiscussionState | null {
+  const discussion = run.game.phase.discussion;
+  const { view } = run;
+  if (discussion === null || view.kind === "spectator" || run.game.finished) {
+    return null;
+  }
+  return discussion.participants.includes(view.seat) ? null : discussion;
+}
+
+/**
+ * The status of a seat. An error of the seat comes first. For a viewer outside the open discussion, each participant
+ * shows the discussion's word (Voting or Talking) and nothing more (see outsideDiscussionOf). Then the seat that must
+ * reply now (a person waits while the run is waiting for one, otherwise a seat that is asked is thinking while the run
+ * runs), then the seats of the discussion that have finished: submitted in this round, or done. A seat that is not
+ * asked and has finished nothing is idle. A finished run shows every seat as done.
  */
 export function seatStatus(run: RunView, seat: Seat): SeatStatus {
   if (run.status === "error" && run.error !== null && run.error.seat === seat) {
     return "error";
+  }
+  const outside = outsideDiscussionOf(run);
+  if (outside !== null && outside.participants.includes(seat)) {
+    return outside.kind === "vote" ? "voting" : "talking";
   }
   if (run.activeSeat === seat) {
     if (isWaitingForPerson(run, seat)) {
@@ -277,7 +304,8 @@ function partyName(party: Seat | "game" | "removed", names: readonly string[]): 
 
 /**
  * The text that the announcer reads for one log entry, or null when the entry is not announced. The announcer
- * speaks only submissions, reveals and transfers.
+ * speaks submissions, reveals, results and transfers. A result is read as it is written, since it is a full sentence.
+ * A private result is never read: it is for one seat only.
  */
 export function announcementOf(entry: LogEntry, names: readonly string[]): string | null {
   const body: LogBody = entry.body;
@@ -291,7 +319,10 @@ export function announcementOf(entry: LogEntry, names: readonly string[]): strin
       return `${partyName(body.from, names)} sent ${count} to ${partyName(body.to, names)}.`;
     }
     case "gm":
-      return body.tag === "reveal" ? `Reveal: ${body.text}` : null;
+      if (body.tag === "reveal") {
+        return `Reveal: ${body.text}`;
+      }
+      return body.tag === "result" ? body.text : null;
     default:
       return null;
   }
