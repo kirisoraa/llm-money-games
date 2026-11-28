@@ -125,6 +125,15 @@ function VotesList({ votes, names }: { votes: readonly SeatVote[]; names: readon
   );
 }
 
+/**
+ * The line of the open vote, in the viewer's words. A voter is one of the four other players, so it reads "You and the three
+ * other voters". The spectator and the holder, who does not vote, read "The four other players".
+ */
+function votingLine(attempt: number, maxAttempts: number, voter: boolean): string {
+  const who = voter ? "You and the three other voters are" : "The four other players are";
+  return `${who} voting on binding proposal ${attempt} of ${maxAttempts}.`;
+}
+
 /** The state of the latest proposal in words: its vote, or its outcome once the vote has closed. */
 function proposalStatus(proposal: ProposalPlay): string {
   if (proposal.accepted === null) {
@@ -184,8 +193,11 @@ export function Game5Panel({ run }: Game5PanelProps) {
       )}
       {model.openStep === "voting" && (
         <p className="game5-status">
-          The four other players are voting on binding proposal {model.attempt} of{" "}
-          {model.maxAttempts}.
+          {votingLine(
+            model.attempt,
+            model.maxAttempts,
+            access.viewer !== null && access.viewer !== model.holder,
+          )}
         </p>
       )}
       {draft !== null && (

@@ -103,6 +103,22 @@
   gap: var(--space-2);
 }
 
+/* The export: one button, in the header. A link wears the button's look, with no underline. In a player view that
+ * waits for an answer, the question takes the row below, as the view question does. */
+.export-run {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.export-run .button {
+  text-decoration: none;
+}
+
+.export-run--pending {
+  flex-basis: 100%;
+}
+
 .tag {
   display: inline-block;
   padding: 0 var(--space-2);
@@ -111,7 +127,7 @@
   line-height: var(--leading-body);
 }
 
-/* The accent: a background behind dark text, for live runs and the current turn. */
+/* The accent: a background behind dark text, for live runs, the current turn and the highest final balance. */
 .tag--signal {
   background: var(--color-signal);
   border-color: var(--color-signal);

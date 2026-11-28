@@ -9,6 +9,7 @@ import {
   VOTE_OPEN_RECORD,
   game5Run,
   holderRecord,
+  negotiationPhase,
   votePhase,
   voterRecord,
 } from "./__fixtures__/ultimatum.js";
@@ -170,5 +171,43 @@ describe("Game5Panel: the outcome", () => {
       "A new negotiation starts",
     );
     expect(container.textContent).toContain("2 of 3");
+  });
+});
+
+describe("Game5Panel: the line of the open vote", () => {
+  const SPECTATOR_LINE = "The four other players are voting on binding proposal 1 of 3.";
+  const VOTER_LINE = "You and the three other voters are voting on binding proposal 1 of 3.";
+
+  it("reads the four other players for the spectator", () => {
+    const { container } = render(<Game5Panel run={game5Run(VOTE_OPEN_RECORD)} />);
+    expect(container.querySelector(".game5-status")?.textContent).toBe(SPECTATOR_LINE);
+  });
+
+  it("reads the four other players for the holder, who does not vote", () => {
+    const run = game5Run(holderRecord(VOTE_OPEN_RECORD), {
+      view: { kind: "player", seat: HOLDER },
+    });
+    const { container } = render(<Game5Panel run={run} />);
+    expect(container.textContent).toContain(SPECTATOR_LINE);
+    expect(container.textContent).not.toContain("You and the three other voters");
+  });
+
+  it("reads 'You and the three other voters' for a voter", () => {
+    const run = game5Run(voterRecord(VOTE_OPEN_RECORD, 0), {
+      view: { kind: "player", seat: 0 },
+    });
+    const { container } = render(<Game5Panel run={run} />);
+    expect(container.textContent).toContain(VOTER_LINE);
+    expect(container.textContent).not.toContain("The four other players are voting");
+  });
+
+  it("names no vote line while the negotiation is open", () => {
+    const run = game5Run(REJECTED_THEN_NEGOTIATING_RECORD, {
+      view: { kind: "player", seat: 0 },
+      phase: negotiationPhase(),
+    });
+    const { container } = render(<Game5Panel run={run} />);
+    expect(container.textContent).not.toContain("voting on binding proposal");
+    expect(container.textContent).toContain("Attempt 2 of 3 is in negotiation.");
   });
 });

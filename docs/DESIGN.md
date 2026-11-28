@@ -20,7 +20,7 @@ This document describes the look of the web app in `src/web`. The app is a TV ga
 
 3.1 The neutral base is warm paper and ink in light mode, and charcoal and off-white in dark mode.
 
-3.2 The one accent is scoreboard signal yellow, `#ffd400`. It is used only as a background behind dark text, to mark a live run and the current turn.
+3.2 The one accent is scoreboard signal yellow, `#ffd400`. It is used only as a background behind dark text, to mark a live run, the current turn, and the highest final balance on the results screen.
 
 3.3 The five player colours come from the Okabe-Ito set. Seat 1 is blue, Seat 2 orange, Seat 3 green, Seat 4 pink and Seat 5 vermillion. A colour that is too light for text on the theme's paper gets a darker variant in light mode or a lighter variant in dark mode.
 

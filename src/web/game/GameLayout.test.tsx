@@ -79,6 +79,30 @@ describe("GameLayout", () => {
     expect(areas).toEqual(["game-top", "game-main", "game-side"]);
   });
 
+  it("places the final results in the top band under the scoreboard, and not in the visualisation slot", () => {
+    const { container } = render(
+      <GameLayout
+        tab="game5"
+        run={runOf({ status: "finished" })}
+        visual={<p>The ultimatum view</p>}
+        results={<p>The final results</p>}
+      />,
+    );
+    const top = container.querySelector(".game-top");
+    expect(top?.lastElementChild?.textContent).toBe("The final results");
+    expect(top?.lastElementChild?.previousElementSibling?.querySelector("h2")?.textContent).toBe(
+      "Scoreboard",
+    );
+    expect(container.querySelector(".game-visual")?.textContent).toBe("The ultimatum view");
+  });
+
+  it("shows no results before the run has finished", () => {
+    const { container } = render(<GameLayout tab="game5" run={runOf()} />);
+    expect(
+      container.querySelector(".game-top")?.lastElementChild?.querySelector("h2")?.textContent,
+    ).toBe("Scoreboard");
+  });
+
   it("says a game has not started when the run is idle, and where to start the run", () => {
     render(<GameLayout tab="game1" run={runOf({ status: "idle" })} />);
     expect(

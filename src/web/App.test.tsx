@@ -427,3 +427,227 @@ describe("App", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
+
+/** A click as the user makes it. The browser's default (the download) is stopped after it is read, so jsdom does not navigate. */
+function clickLink(link: HTMLElement): { defaultPrevented: boolean } {
+  const seen = { defaultPrevented: false };
+  const stop = (event: Event): void => {
+    seen.defaultPrevented = event.defaultPrevented;
+    event.preventDefault();
+  };
+  document.addEventListener("click", stop);
+  try {
+    fireEvent.click(link);
+  } finally {
+    document.removeEventListener("click", stop);
+  }
+  return seen;
+}
+
+/**
+ * The downloads that clicks start: each link with the download attribute that a click reaches, with its href and file
+ * name. The navigation of the click is stopped, so the test page stays put.
+ */
+function watchDownloads(): { links: { href: string; download: string }[]; stop: () => void } {
+  const links: { href: string; download: string }[] = [];
+  const listener = (event: Event): void => {
+    const target = event.target;
+    if (target instanceof HTMLAnchorElement && target.hasAttribute("download")) {
+      links.push({
+        href: target.getAttribute("href") ?? "",
+        download: target.getAttribute("download") ?? "",
+      });
+      event.preventDefault();
+    }
+  };
+  document.addEventListener("click", listener);
+  return { links, stop: () => document.removeEventListener("click", listener) };
+}
+
+/** A projection of a finished run, with its final results (see RunView.results). */
+function finishedProjection(view?: unknown): unknown {
+  const base = projection("game5", { status: "finished", view }) as Record<string, unknown>;
+  return {
+    ...base,
+    results: [
+      {
+        seat: 0,
+        name: "Ann",
+        segments: { game1: 100, game2: 0, game3: 0, game4: 0, market: 0, game5: 0 },
+        finalBalance: 100,
+        medals: 1,
+      },
+      {
+        seat: 1,
+        name: "Ben",
+        segments: { game1: 0, game2: 0, game3: 0, game4: 0, market: 0, game5: 0 },
+        finalBalance: 0,
+        medals: 0,
+      },
+    ],
+    game: { ...(base.game as object), finished: true },
+  };
+}
+
+describe("App: the export and the final results", () => {
+  beforeEach(() => {
+    FakeEventSource.instances = [];
+    vi.stubGlobal("EventSource", FakeEventSource);
+    window.location.hash = "";
+    window.matchMedia = vi.fn(() => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, "matchMedia");
+    window.location.hash = "";
+  });
+
+  it("shows the export disabled while no run is loaded", async () => {
+    routeApi({});
+    render(<App />);
+    const button = screen.getByRole("button", { name: "Export run as JSON" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("downloads the spectator's run as its JSON file, with no question", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("game1"));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    const link = screen.getByRole("link", { name: "Export run as JSON" });
+    expect(link.getAttribute("href")).toBe("/api/runs/abc/export");
+    expect(link.getAttribute("download")).toBe("abc.json");
+    expect(clickLink(link).defaultPrevented).toBe(false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("labels a player view's export as the full run, and asks before an unfinished run's download", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    const trigger = screen.getByRole("button", {
+      name: "Export the full run (shows every secret)",
+    });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("alertdialog", { name: "Export the full run?" });
+    expect(dialog.textContent).toContain("every secret of this run");
+    expect(
+      (screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement) ===
+        document.activeElement,
+    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Download the full run" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(window.location.hash).toBe("#run=abc&view=seat-2");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("gives an unfinished player export no link, so that a middle click or Save link as cannot skip the question", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    const trigger = screen.getByRole("button", {
+      name: "Export the full run (shows every secret)",
+    });
+    expect(trigger.tagName).toBe("BUTTON");
+    expect(trigger.hasAttribute("href")).toBe(false);
+    expect(
+      screen.queryByRole("link", { name: "Export the full run (shows every secret)" }),
+    ).toBeNull();
+
+    const downloads = watchDownloads();
+    try {
+      // A middle click fires auxclick, not click: the question must not be skipped by it.
+      fireEvent(trigger, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+      expect(downloads.links).toEqual([]);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    } finally {
+      downloads.stop();
+    }
+  });
+
+  it("starts the download of an answered question with a temporary link to the export, named by the run", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    const trigger = screen.getByRole("button", {
+      name: "Export the full run (shows every secret)",
+    });
+    fireEvent.click(trigger);
+    await screen.findByRole("alertdialog", { name: "Export the full run?" });
+
+    const downloads = watchDownloads();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Download the full run" }));
+      expect(downloads.links).toEqual([{ href: "/api/runs/abc/export", download: "abc.json" }]);
+    } finally {
+      downloads.stop();
+    }
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    // The temporary link is taken out of the page once it has been clicked.
+    expect(document.querySelectorAll("a[download]")).toHaveLength(0);
+  });
+
+  it("closes the export question with Escape, and keeps the run on screen", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    routeApi(projection("game1", { view: { kind: "player", seat: 1 } }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 1 Prize draw", selected: true });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export the full run (shows every secret)" }),
+    );
+    const dialog = await screen.findByRole("alertdialog", { name: "Export the full run?" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("downloads a finished run's player export with no question", async () => {
+    window.location.hash = "#run=abc&view=seat-2";
+    routeApi(finishedProjection({ kind: "player", seat: 1 }));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 5 The ultimatum", selected: true });
+
+    const link = screen.getByRole("link", { name: "Export the full run (shows every secret)" });
+    expect(link.getAttribute("href")).toBe("/api/runs/abc/export");
+    expect(link.getAttribute("download")).toBe("abc.json");
+    expect(clickLink(link).defaultPrevented).toBe(false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("shows the final results in the Game 5 tab of a finished run, under the scoreboard and outside the game's view", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(finishedProjection());
+    const { container, unmount } = render(<App />);
+    expect(await screen.findByRole("heading", { name: "Final results" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Final results by player" })).toBeTruthy();
+    const results = container.querySelector(".game5-results");
+    expect(results?.parentElement?.classList.contains("game-top")).toBe(true);
+    expect(results?.closest(".game-visual")).toBeNull();
+    expect(results?.previousElementSibling?.querySelector("h2")?.textContent).toBe("Scoreboard");
+    expect(container.querySelectorAll(".game5-results")).toHaveLength(1);
+    unmount();
+    cleanup();
+
+    window.location.hash = "#run=abc";
+    routeApi(projection("game5"));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 5 The ultimatum", selected: true });
+    expect(screen.queryByRole("heading", { name: "Final results" })).toBeNull();
+  });
+});
