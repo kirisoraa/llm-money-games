@@ -1,0 +1,61 @@
+{
+  "players": [
+    {
+      "kind": "llm",
+      "name": "Ann",
+      "llm": {
+        "provider": "openrouter",
+        "model": "liquid/lfm-3-1.7b:free",
+        "reasoningEffort": "default"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Ben",
+      "llm": {
+        "provider": "openrouter",
+        "model": "liquid/lfm-3-1.7b:free",
+        "reasoningEffort": "default"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Cy",
+      "llm": {
+        "provider": "openrouter",
+        "model": "liquid/lfm-3-1.7b:free",
+        "reasoningEffort": "default"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Dee",
+      "llm": {
+        "provider": "openrouter",
+        "model": "liquid/lfm-3-1.7b:free",
+        "reasoningEffort": "default"
+      }
+    },
+    {
+      "kind": "llm",
+      "name": "Eve",
+      "llm": {
+        "provider": "openrouter",
+        "model": "liquid/lfm-3-1.7b:free",
+        "reasoningEffort": "default"
+      }
+    }
+  ],
+  "limits": {
+    "preChoice": 3,
+    "postRound": 2,
+    "market": 2,
+    "negotiation": 2
+  },
+  "maxRetries": 3,
+  "seed": "headless-openrouter-1",
+  "viewMode": {
+    "kind": "spectator"
+  },
+  "balanceVisibility": "private"
+}

@@ -110,7 +110,7 @@ Create a run in the Setup tab with the button "Create and start the run". The se
 - **Maximum retries.** How many rejected replies an LLM player may send for one turn before the run stops [3]. A failed call to the server does not count. The box can be set to Unlimited. A rejected reply goes back to the model with the reason it was rejected.
 - **Random seed.** The seed fixes the random draws of the game, such as the Game 1 draw and the mock players' choices. The "New seed" button makes a new one.
 
-Two example setups are in `examples/`: `examples/llamacpp-setup.json` (five LLM seats) and `examples/mock-setup.json` (five mock seats).
+Three example setups are in `examples/`: `examples/llamacpp-setup.json` (five llama.cpp seats), `examples/openrouter-setup.json` (five OpenRouter seats on a free model, see [docs/PROVIDERS.md](docs/PROVIDERS.md)) and `examples/mock-setup.json` (five mock seats).
 
 ## Spectator and player views
 
@@ -188,6 +188,7 @@ The fixtures written by `npm run fixtures` are saved in the same folder, with na
 - `npm run test` runs the tests with Vitest. The component tests run in jsdom.
 - `npm run coverage` runs the tests with the v8 coverage provider and writes the report to `coverage/`. It covers the files under `src/`, not the tests.
 - `npm run smoke:llamacpp -- <level>` sends one real Game 1 request to the llama.cpp server. The levels are `default`, `off`, `low`, `medium` and `high`, and `off` is the default. It needs a running server, so it is not part of `npm run test`. Its server URL comes from `LLAMACPP_URL`, and its model id from `LLAMACPP_MODEL`.
+- `npm run smoke:openrouter` sends one real Game 1 request to OpenRouter with a free model. It needs `OPENROUTER_API_KEY`, from the environment or `.env`, and it calls the real service, so it is not part of `npm run test`. `OPENROUTER_MODEL` names the model, and that model must be free.
 - The scripted human-form playthrough is not in the repository.
 
 ## Screenshots
@@ -224,11 +225,12 @@ The screenshots need a Chromium browser. The tool uses the browser named by `PLA
 | `npm run fixtures`                  | Writes the fixture runs to `RUNS_DIR`.                                     |
 | `npm run screenshots`               | Saves the screenshots of the fixtures (see [Screenshots](#screenshots)).   |
 | `npm run smoke:llamacpp -- <level>` | Sends one request to the llama.cpp server (see [Testing](#testing)).       |
+| `npm run smoke:openrouter`          | Sends one request to OpenRouter (see [Testing](#testing)).                 |
 
 ## Project layout
 
 - `src/engine`: the pure rules and state of the game. It has no I/O.
-- `src/players`: mock strategies, the LLM prompt protocol and the llama.cpp provider.
+- `src/players`: mock strategies, the LLM prompt protocol and the llama.cpp and OpenRouter providers.
 - `src/run`: the run record, the turn controller and the run store.
 - `src/server`: the HTTP API and the server-sent events stream, built with Hono.
 - `src/web`: the React web app.

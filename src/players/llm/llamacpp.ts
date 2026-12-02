@@ -7,13 +7,21 @@
  */
 
 import {
+  DEFAULT_TIMEOUT_MS,
+  type FetchFunction,
+  badResponse,
+  isRecord,
+  parseJson,
+  readUsage,
+  send,
+  timeoutLimit,
+} from "./http.js";
+import {
   type LlmProvider,
   type LlmRequest,
   type LlmResult,
-  type LlmUsage,
   type ModelInfo,
   type ModelQuery,
-  ProviderError,
   type ThinkingLevel,
 } from "./provider.js";
 import type { LlmSettings } from "./settings.js";
@@ -21,21 +29,13 @@ import type { LlmSettings } from "./settings.js";
 /** The settings of a llama.cpp seat: the branch of LlmSettings for this provider. */
 export type LlamacppSettings = Extract<LlmSettings, { provider: "llamacpp" }>;
 
-/** The fetch function a provider calls. The default is the global one, looked up at each call. */
-export type FetchFunction = typeof fetch;
-
-/** The options of the llama.cpp provider. Tests may pass their own fetch. */
+/** The options of the llama.cpp provider. Tests may pass their own fetch (see http.ts for the type). */
 export interface LlamacppOptions {
   fetch?: FetchFunction;
 }
 
-/** The time limit of one call when the request gives none: 600 seconds. */
-export const DEFAULT_TIMEOUT_MS = 600_000;
-
 const CHAT_PATH = "/v1/chat/completions";
 const MODELS_PATH = "/v1/models";
-/** The longest body excerpt that an `http` error message carries. */
-const EXCERPT_LENGTH = 300;
 
 /** The reasoning token budget of each thinking level that thinks (see docs/PROVIDERS.md). */
 const REASONING_BUDGET: Record<Exclude<ThinkingLevel, "default" | "off">, number> = {
@@ -101,114 +101,6 @@ export function buildChatBody(req: LlmRequest): Record<string, unknown> {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function badResponse(message: string): never {
-  throw new ProviderError("bad-response", message);
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return badResponse("The server's body is not valid JSON.");
-  }
-}
-
-/** The start of a failed answer's body as one short line, for an error message. */
-function bodyNote(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (flat === "") {
-    return " with no body";
-  }
-  const cut = flat.length > EXCERPT_LENGTH ? `${flat.slice(0, EXCERPT_LENGTH)}...` : flat;
-  return `: ${cut}`;
-}
-
-function detail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Sends one request and returns the body text of a 2xx answer. A timeout, a caller's abort and a
- * network failure are told apart, so each has its own error kind. Every other failure throws a
- * ProviderError.
- */
-async function send(
-  fetcher: FetchFunction,
-  url: string,
-  init: { method: "GET" | "POST"; body?: string },
-  limits: { signal: AbortSignal | undefined; timeoutMs: number },
-): Promise<string> {
-  const { signal, timeoutMs } = limits;
-  if (signal?.aborted === true) {
-    throw new ProviderError("aborted", "The call was aborted before it started.");
-  }
-
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
-  const forwardAbort = (): void => controller.abort();
-  signal?.addEventListener("abort", forwardAbort, { once: true });
-
-  const classify = (error: unknown): ProviderError => {
-    if (error instanceof ProviderError) {
-      return error;
-    }
-    if (timedOut) {
-      return new ProviderError("timeout", `The server did not answer within ${timeoutMs} ms.`);
-    }
-    if (signal?.aborted === true) {
-      return new ProviderError("aborted", "The call was aborted.");
-    }
-    return new ProviderError("unreachable", `The server could not be reached: ${detail(error)}`);
-  };
-
-  try {
-    const headers: Record<string, string> = { Accept: "application/json" };
-    if (init.body !== undefined) {
-      headers["Content-Type"] = "application/json";
-    }
-    const response = await fetcher(url, {
-      method: init.method,
-      headers,
-      body: init.body,
-      signal: controller.signal,
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      throw new ProviderError(
-        "http",
-        `The server answered HTTP ${response.status}${bodyNote(text)}`,
-        response.status,
-      );
-    }
-    return text;
-  } catch (error) {
-    throw classify(error);
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", forwardAbort);
-  }
-}
-
-/** The usage counts, or null when the server sends none in the usual form. */
-function readUsage(value: unknown): LlmUsage | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const { prompt_tokens: promptTokens, completion_tokens: completionTokens } = value;
-  if (typeof promptTokens !== "number" || typeof completionTokens !== "number") {
-    return null;
-  }
-  return { promptTokens, completionTokens };
-}
-
 /** Reads the first choice of a chat completion. The content must be text. */
 function readChatBody(text: string): Omit<LlmResult, "durationMs"> {
   const body = parseJson(text);
@@ -252,10 +144,7 @@ export function createLlamacppProvider(options: LlamacppOptions = {}): LlmProvid
     id: "llamacpp",
 
     async chat(req: LlmRequest): Promise<LlmResult> {
-      const timeoutMs = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-        throw new RangeError(`timeoutMs must be a positive number, got ${timeoutMs}.`);
-      }
+      const timeoutMs = timeoutLimit(req.timeoutMs);
       const url = `${normaliseServerUrl(llamacppSettingsOf(req).serverUrl)}${CHAT_PATH}`;
       const started = performance.now();
       const text = await send(

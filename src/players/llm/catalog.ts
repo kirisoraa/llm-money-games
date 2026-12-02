@@ -6,7 +6,7 @@
  */
 
 import type { ThinkingLevel } from "./provider.js";
-import type { ProviderCatalogEntry } from "./settings.js";
+import type { OpenAIEffort, ProviderCatalogEntry } from "./settings.js";
 
 /** The thinking levels of llama.cpp, in the order the setup form shows them, with their labels. */
 const LLAMACPP_THINKING: { value: ThinkingLevel; label: string }[] = [
@@ -15,6 +15,17 @@ const LLAMACPP_THINKING: { value: ThinkingLevel; label: string }[] = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
+];
+
+/** The reasoning efforts of OpenRouter, in the order the setup form shows them. `default` sends no reasoning field. */
+const OPENROUTER_EFFORT: { value: OpenAIEffort; label: string }[] = [
+  { value: "default", label: "Default" },
+  { value: "none", label: "None" },
+  { value: "minimal", label: "Minimal" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "xhigh", label: "Extra high" },
 ];
 
 export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
@@ -32,6 +43,24 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
         label: "Thinking level",
         help: "How much the model may think before it replies.",
         options: LLAMACPP_THINKING,
+        defaultValue: "default",
+      },
+    ],
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    group: "api",
+    credential: { kind: "env", envVar: "OPENROUTER_API_KEY" },
+    needsServerUrl: false,
+    modelsHaveFreeFlag: true,
+    settings: [
+      {
+        type: "select",
+        key: "reasoningEffort",
+        label: "Reasoning effort",
+        help: "How hard the model may reason before it replies. Default sends no setting, so OpenRouter decides.",
+        options: OPENROUTER_EFFORT,
         defaultValue: "default",
       },
     ],

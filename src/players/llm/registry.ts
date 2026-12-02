@@ -4,7 +4,9 @@
  * own: the network calls are in the providers.
  */
 
-import { type FetchFunction, createLlamacppProvider } from "./llamacpp.js";
+import { createLlamacppProvider } from "./llamacpp.js";
+import type { FetchFunction } from "./http.js";
+import { createOpenRouterProvider } from "./openrouter.js";
 import {
   type CredentialSource,
   type LlmProvider,
@@ -20,12 +22,16 @@ export interface ProviderRegistryDeps {
 }
 
 /**
- * Creates the registry. This ticket registers llama.cpp only, so `get` returns null for every other id. A
- * provider that is added later is registered here, with the credential source of the deps.
+ * Creates the registry. It holds llama.cpp and OpenRouter, so `get` returns null for every other id. A provider
+ * that is added later is registered here, with the credential source of the deps.
  */
 export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegistry {
   const providers = new Map<ProviderId, LlmProvider>();
   providers.set("llamacpp", createLlamacppProvider({ fetch: deps.fetch }));
+  providers.set(
+    "openrouter",
+    createOpenRouterProvider({ credentials: deps.credentials, fetch: deps.fetch }),
+  );
   return {
     get: (id) => providers.get(id) ?? null,
   };

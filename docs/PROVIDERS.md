@@ -1,6 +1,6 @@
 # Providers
 
-This document describes the LLM chat providers that the players layer uses (see ARCHITECTURE.md, section 1.2). The contract is in `src/players/llm/provider.ts`, and the llama.cpp provider is in `src/players/llm/llamacpp.ts`. The provider sends one seat's messages (built by `messages.ts`) with the reply schema (from `schema.ts`), and the reply is checked by `parse.ts`.
+This document describes the LLM chat providers that the players layer uses (see ARCHITECTURE.md, section 1.2). The contract is in `src/players/llm/provider.ts`, the llama.cpp provider is in `src/players/llm/llamacpp.ts` and the OpenRouter provider is in `src/players/llm/openrouter.ts` (section 8). The two providers share the HTTP transport in `src/players/llm/http.ts`. The provider sends one seat's messages (built by `messages.ts`) with the reply schema (from `schema.ts`), and the reply is checked by `parse.ts`.
 
 ## 1. The contract
 
@@ -17,7 +17,7 @@ This document describes the LLM chat providers that the players layer uses (see 
 - `timeout`: the call ran past its time limit. The default limit is 600 seconds.
 - `aborted`: the caller cancelled the call through its signal. A caller's cancel and a time limit are told apart, so a timeout is never reported as an abort.
 - `bad-response`: the server answered 2xx, but the body is not JSON, has no `choices[0].message.content` text, or (for model listing) has no `data` list of ids.
-- `auth`: a credential is missing, such as an API key that is not set, a sign-in that does not exist, or a token that could not be renewed. llama.cpp never sends this kind.
+- `auth`: a credential is missing, such as an API key that is not set, a sign-in that does not exist, or a token that could not be renewed. llama.cpp never sends this kind. OpenRouter sends it for a missing key and for an HTTP 401 or 403 answer (section 8.6).
 
 1.5 The llama.cpp server URL is normalised before each call. `http://` is added when the scheme is missing, and trailing slashes are removed. An empty URL is a RangeError.
 
@@ -97,12 +97,59 @@ The smoke test uses a 300-second time limit for the chat call, and a 15-second l
 
 This section describes the parts that every provider shares: the catalog, the settings, the registry and the credentials. The code is in `catalog.ts`, `settings.ts`, `registry.ts` and `provider.ts`.
 
-7.1 **The catalog.** `PROVIDER_CATALOG` in `catalog.ts` lists each provider once. An entry has the id, the label, the group (`local`, `api` or `subscription`), the credential it needs (none, an environment variable, or a sign-in), whether it needs a server address, whether its model list says which models are free, and its settings. A setting is a `select` (a list of values) or an `integer` (with a range, and a `shownWhen` that shows it only when another setting has a given value). Only llama.cpp is listed in this version, with one select setting, `thinking`. `catalogEntry(id)` returns the entry, or null for an id that the catalog does not list.
+7.1 **The catalog.** `PROVIDER_CATALOG` in `catalog.ts` lists each provider once. An entry has the id, the label, the group (`local`, `api` or `subscription`), the credential it needs (none, an environment variable, or a sign-in), whether it needs a server address, whether its model list says which models are free, and its settings. A setting is a `select` (a list of values) or an `integer` (with a range, and a `shownWhen` that shows it only when another setting has a given value). llama.cpp (one select setting, `thinking`) and OpenRouter (one select setting, `reasoningEffort`) are listed. `catalogEntry(id)` returns the entry, or null for an id that the catalog does not list.
 
 7.2 **The settings.** `LlmSettings` in `settings.ts` is a union with one shape for each family of providers: a server address, a model and a thinking level for llama.cpp; a model and a reasoning effort for the OpenAI-style providers; a model, a thinking mode, a thinking budget and an effort for the Anthropic-style providers. A seat's setup holds its settings and its system prompt. `validateLlmSettings(seat, llm)` checks them against the catalog, and it reports a provider that the catalog does not list without checking the other catalog fields. `cleanLlmSettings(llm)` keeps only the provider, the model, the system prompt, the server address when the provider needs one, and the catalog fields. Any other key is dropped, so a key or a token that a client sends is never saved. A llama.cpp record saved before this contract still loads and validates, because its shape did not change.
 
-7.3 **The registry.** `createProviderRegistry({ credentials, fetch? })` in `registry.ts` holds the providers by id. `get(id)` returns the provider, or null for an id with no provider. This version registers llama.cpp only. The run controller looks up the provider of each LLM seat. A seat whose provider is missing gets a provider failure with the message `No provider is set up for "<id>" on this server.`, and no call is made. The model list route uses the same registry.
+7.3 **The registry.** `createProviderRegistry({ credentials, fetch? })` in `registry.ts` holds the providers by id. `get(id)` returns the provider, or null for an id with no provider. This version registers llama.cpp and OpenRouter. The run controller looks up the provider of each LLM seat. A seat whose provider is missing gets a provider failure with the message `No provider is set up for "<id>" on this server.`, and no call is made. The model list route uses the same registry.
 
 7.4 **The credentials.** A provider never reads the environment itself. It asks a `CredentialSource` (in `provider.ts`) for an API key by variable name, or for a subscription token for `codex` or `claude`. The server and the command-line runner use `createEnvCredentials` (in `src/server/credentials.ts`), which reads the keys from the process environment. Both load the settings file first: `ENV_FILE` names it, and `.env` is the default. `loadDotEnv` (in `src/server/env.ts`) keeps every variable that the environment already sets, and a missing file is not an error. A key that is unset or only spaces counts as missing. A subscription token is refused with an `auth` error, because sign-in is not set up in this version. `NO_CREDENTIALS` finds no key and refuses every token. The screenshot tool uses it, because it calls no provider. The model list route answers an `auth` error with HTTP 401 and the kind `auth`. `GET /api/providers` lists each catalog entry that has a registered provider, with `status: { ready, detail }`. For an environment key, the detail names the variable and never the value. A sign-in is 'Not signed in', and a provider with no credential is ready. No key value is sent to the browser.
 
 7.5 **The model list.** `POST /api/llm/models` takes `{ provider?, serverUrl? }`. A missing provider means llama.cpp. An unknown provider gets 400, and so does a provider that needs a server address when none is given. The answer is `{ models: [{ id, label, free }] }`.
+
+## 8. OpenRouter
+
+The OpenRouter provider is in `src/players/llm/openrouter.ts`. Its id is `openrouter`, its catalog entry is in `catalog.ts`, and it is registered in `registry.ts` with the credential source of the server.
+
+8.1 **Endpoints.** A chat call is a non-streaming `POST https://openrouter.ai/api/v1/chat/completions`. The model list is `GET https://openrouter.ai/api/v1/models`. Every call sends `Accept: application/json`, `HTTP-Referer: https://github.com/kirisoraa/llm-money-games` and `X-Title: LLM Money Games`. A chat call also sends `Content-Type: application/json`.
+
+8.2 **The key.** The key comes from the credential source under `OPENROUTER_API_KEY` (section 7.4). It is sent as `Authorization: Bearer <key>`. A chat call with no key, or with an empty one, throws an `auth` error with the message `Set OPENROUTER_API_KEY in .env.` and sends nothing. The model list sends the key when there is one, because the list is public. The key is never put in an error message: if a server or network text contains it, the text shows `[key]` instead.
+
+8.3 **The chat body.** The body has `model`, `messages`, `stream: false`, and `response_format: { type: "json_schema", json_schema: { name: "turn_reply", strict: true, schema } }`. No `max_tokens` is sent.
+
+8.4 **The effort mapping.** The setup field `reasoningEffort` is sent as follows. `default` adds no field, so OpenRouter decides. Every other value adds `reasoning: { effort: <value> }`.
+
+| Setup value | Field added to the body            |
+| ----------- | ---------------------------------- |
+| `default`   | none                               |
+| `none`      | `reasoning: { effort: "none" }`    |
+| `minimal`   | `reasoning: { effort: "minimal" }` |
+| `low`       | `reasoning: { effort: "low" }`     |
+| `medium`    | `reasoning: { effort: "medium" }`  |
+| `high`      | `reasoning: { effort: "high" }`    |
+| `xhigh`     | `reasoning: { effort: "xhigh" }`   |
+
+8.5 **The reply.** The reply text is `choices[0].message.content`, and it must be text. The reasoning is `choices[0].message.reasoning` when it is text, and null otherwise. The field `reasoning_content` that llama.cpp sends is not read. The finish reason and the usage (`prompt_tokens`, `completion_tokens`) are read as in section 2.2. An `error` object inside a 200 answer is a `bad-response` with the message of that error.
+
+8.6 **Errors.** `unreachable`, `timeout` and `aborted` are as in section 1.4. Any other non-2xx answer is an `http` error with the status and the start of the body. A 401 or a 403 is an `auth` error with its status. Its message names `OPENROUTER_API_KEY` and carries no part of the body. A non-JSON body, a body with no `choices[0].message`, or a content that is not text is a `bad-response`.
+
+8.7 **The model list.** Each model has its `id`, and its label is its `name` (the id when there is no name). `free` is true when `pricing.prompt` and `pricing.completion` are both zero, as a number or as text. It is false when a price is another number, and null when a price is missing or is not a number. The list is sorted by label. The server address is not used.
+
+8.8 **Setup and the smoke run.** The setup form only creates llama.cpp seats in this version. An OpenRouter seat is set up with a setup file, such as `examples/openrouter-setup.json`, which uses the `liquid/lfm-3-1.7b:free` model. `npm run smoke:openrouter` loads the settings file (section 7.4), lists the models, and picks a free model. `OPENROUTER_MODEL` names the model, and it must be marked free in the list, so that the smoke cannot spend money. Without it, the first free model is used, with an id that ends in `:free` preferred. The smoke then sends one Game 1 pre-choice request for Seat 1 and prints the parse result and the reasoning length. The key is passed on the command line, for example `OPENROUTER_API_KEY="$(...)" npm run smoke:openrouter`.
+
+8.9 **Observed behaviour of the free models.** These checks were made on 2026-12-02 with a test key, and only free models were called. The count of 51 real calls includes the rate-limited ones. The provider's answers did vary between calls, so the figures are for these runs only.
+
+| Model                                | Calls                                  | What happened                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `google/gemma-4-31b-it:free`         | 1                                      | HTTP 429 from the upstream provider on the first call. Not retried.                                                                                                                                                                                                                                                                                                                    |
+| `nvidia/nemotron-3.5-super-vl:free`  | 1                                      | Accepted, with `"submit": 20` and `"message"` text. It took 234 s, with 1,407 prompt and 23,552 completion tokens and 82,331 reasoning characters at the default effort. Too slow for a game.                                                                                                                                                                                          |
+| `baidu/ernie-5.5-flash-preview:free` | 1 probe, 1 smoke, 9 in the Game 1 run  | Probe: HTTP 429 from the upstream provider. Smoke: accepted in 8.3 s (1,493 completion tokens, 4,974 reasoning characters). Game 1 run: 6 turns accepted, 0 parse rejections, 3 HTTP 429 from the upstream provider. The run stopped in error and was not finished.                                                                                                                    |
+| `liquid/lfm-3-1.7b:free`             | 1 probe, 1 smoke, 32 in the Game 1 run | Probe: accepted in 12.3 s. Smoke: accepted in 24.9 s (4,225 completion tokens, 16,883 reasoning characters). Game 1 run (`examples/openrouter-setup.json`): all 21 turns accepted, 0 parse rejections, 10 HTTP 429 from the upstream provider, and 1 reply with no `content` (`bad-response`), which the next attempt replaced. The run paused before Game 2, as `--until game2` asks. |
+
+8.10 **What the runs showed.**
+
+- The main failure was HTTP 429 from the upstream provider of a free model. These are rate limits of the free pool, not of the key. The run controller treats a provider error as a run error, so the run stops. It can be continued with `npm run play -- --resume <run-id>`, and the same turn is then tried again. The waits between the attempts were 1 to 10 minutes.
+- Every one of the 27 accepted replies in the two Game 1 runs was a bare JSON object: none was wrapped in a code fence or in text. So the fence handling of `parse.ts` was not needed in these runs. The probe and smoke replies were bare JSON too.
+- The `bad-response` reply had no `content`. The finish reason was not kept, so the cause (for example, a reply cut short while reasoning) is not known.
+
+8.11 **Gaps.** Only the free models above were tried, and only one Game 1 run was finished. No paid model was called. The rate limits were not tested with a backoff of the controller, and `maxRetries` in the example is 3 as in the llama.cpp example. The smoke's default model is the first free one in the list, which was rate-limited during the first probe, so `OPENROUTER_MODEL` is the reliable choice.

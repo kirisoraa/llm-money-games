@@ -9,11 +9,11 @@ afterEach(() => {
 });
 
 describe("createProviderRegistry", () => {
-  it("holds llama.cpp, and no other provider in this version", () => {
+  it("holds llama.cpp and OpenRouter, and no other provider in this version", () => {
     const registry = createProviderRegistry({ credentials: NO_CREDENTIALS });
     expect(registry.get("llamacpp")?.id).toBe("llamacpp");
+    expect(registry.get("openrouter")?.id).toBe("openrouter");
     const others: ProviderId[] = [
-      "openrouter",
       "openai",
       "codex-subscription",
       "anthropic",

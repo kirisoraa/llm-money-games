@@ -22,8 +22,8 @@ function llamacpp(overrides: Record<string, unknown> = {}): Record<string, unkno
 }
 
 describe("the provider catalog", () => {
-  it("lists llama.cpp only, with the five thinking levels of the setup form", () => {
-    expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual(["llamacpp"]);
+  it("lists llama.cpp and OpenRouter, with the settings of the setup form", () => {
+    expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual(["llamacpp", "openrouter"]);
     expect(catalogEntry("llamacpp")).toMatchObject({
       label: "llama.cpp",
       group: "local",
@@ -39,6 +39,32 @@ describe("the provider catalog", () => {
       "low",
       "medium",
       "high",
+    ]);
+  });
+
+  it("lists OpenRouter as an API provider with its key variable and the reasoning efforts", () => {
+    expect(catalogEntry("openrouter")).toMatchObject({
+      label: "OpenRouter",
+      group: "api",
+      credential: { kind: "env", envVar: "OPENROUTER_API_KEY" },
+      needsServerUrl: false,
+      modelsHaveFreeFlag: true,
+    });
+    const [field] = catalogEntry("openrouter")?.settings ?? [];
+    expect(field).toMatchObject({
+      type: "select",
+      key: "reasoningEffort",
+      label: "Reasoning effort",
+      defaultValue: "default",
+    });
+    expect(field?.type === "select" ? field.options.map((option) => option.value) : []).toEqual([
+      "default",
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
     ]);
   });
 
@@ -64,7 +90,7 @@ describe("validateLlmSettings", () => {
   });
 
   it("rejects a provider that the catalog does not list, and checks no catalog field for it", () => {
-    for (const provider of ["openai", "openrouter", "", undefined]) {
+    for (const provider of ["openai", "anthropic", "", undefined]) {
       expect(validateLlmSettings(SEAT, llamacpp({ provider, thinking: "maximum" }))).toEqual([
         "Seat 1 has an unknown LLM provider.",
       ]);
