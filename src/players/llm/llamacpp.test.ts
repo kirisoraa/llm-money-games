@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "./messages.js";
-import { buildChatBody, llamacppProvider, normaliseServerUrl, thinkingFields } from "./llamacpp.js";
+import {
+  buildChatBody,
+  createLlamacppProvider,
+  llamacppProvider,
+  normaliseServerUrl,
+  thinkingFields,
+} from "./llamacpp.js";
 import { type LlmRequest, ProviderError, type ThinkingLevel } from "./provider.js";
 
 const URL_BASE = "http://localhost:33635";
@@ -17,14 +23,29 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function request(overrides: Partial<LlmRequest> = {}): LlmRequest {
+/** The llama.cpp settings and the call's own options of a test request. Anything left out takes the default. */
+interface RequestOverrides {
+  serverUrl?: string;
+  model?: string;
+  thinking?: ThinkingLevel;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+function request(overrides: RequestOverrides = {}): LlmRequest {
+  const {
+    serverUrl = URL_BASE,
+    model = "test-model",
+    thinking = "off",
+    signal,
+    timeoutMs,
+  } = overrides;
   return {
-    serverUrl: URL_BASE,
-    model: "test-model",
-    thinking: "off",
+    settings: { provider: "llamacpp", serverUrl, model, thinking },
     messages: MESSAGES,
     jsonSchema: SCHEMA,
-    ...overrides,
+    signal,
+    timeoutMs,
   };
 }
 
@@ -328,20 +349,23 @@ describe("listModels", () => {
         data: [{ id: "model-a", object: "model" }, { id: "model-b" }],
       }),
     );
-    const ids = await llamacppProvider.listModels("localhost:33635/");
-    expect(ids).toEqual(["model-a", "model-b"]);
+    const ids = await llamacppProvider.listModels({ serverUrl: "localhost:33635/" });
+    expect(ids).toEqual([
+      { id: "model-a", label: "model-a", free: null },
+      { id: "model-b", label: "model-b", free: null },
+    ]);
     expect(mock.mock.calls[0]?.[0]).toBe(MODELS_URL);
     expect(mock.mock.calls[0]?.[1]?.method).toBe("GET");
   });
 
   it("returns an empty list when the server has no models", async () => {
     stubFetch(async () => jsonResponse({ data: [] }));
-    await expect(llamacppProvider.listModels(URL_BASE)).resolves.toEqual([]);
+    await expect(llamacppProvider.listModels({ serverUrl: URL_BASE })).resolves.toEqual([]);
   });
 
   it("maps a non-2xx answer to http", async () => {
     stubFetch(async () => new Response("down", { status: 500 }));
-    const error = await errorOf(llamacppProvider.listModels(URL_BASE));
+    const error = await errorOf(llamacppProvider.listModels({ serverUrl: URL_BASE }));
     expect(error.kind).toBe("http");
     expect(error.status).toBe(500);
   });
@@ -350,32 +374,59 @@ describe("listModels", () => {
     stubFetch(async () => {
       throw new TypeError("connect ECONNREFUSED");
     });
-    const error = await errorOf(llamacppProvider.listModels(URL_BASE));
+    const error = await errorOf(llamacppProvider.listModels({ serverUrl: URL_BASE }));
     expect(error.kind).toBe("unreachable");
   });
 
   it("maps a list without a data array to bad-response", async () => {
     stubFetch(async () => jsonResponse({ models: [] }));
-    const error = await errorOf(llamacppProvider.listModels(URL_BASE));
+    const error = await errorOf(llamacppProvider.listModels({ serverUrl: URL_BASE }));
     expect(error.kind).toBe("bad-response");
   });
 
   it("maps a model without a text id to bad-response", async () => {
     stubFetch(async () => jsonResponse({ data: [{ id: 3 }] }));
-    const error = await errorOf(llamacppProvider.listModels(URL_BASE));
+    const error = await errorOf(llamacppProvider.listModels({ serverUrl: URL_BASE }));
     expect(error.kind).toBe("bad-response");
   });
 
   it("maps a cancel by the caller to aborted", async () => {
     stubFetch(hangUntilAborted());
     const controller = new AbortController();
-    const pending = llamacppProvider.listModels(URL_BASE, controller.signal);
+    const pending = llamacppProvider.listModels({ serverUrl: URL_BASE }, controller.signal);
     controller.abort();
     const error = await errorOf(pending);
     expect(error.kind).toBe("aborted");
   });
 
+  it("refuses a list without a server address", async () => {
+    await expect(llamacppProvider.listModels({})).rejects.toThrow(RangeError);
+  });
+
   it("has the llamacpp id", () => {
     expect(llamacppProvider.id).toBe("llamacpp");
+  });
+});
+
+describe("the settings and the fetch of the provider", () => {
+  it("refuses the settings of another provider, and makes no call", async () => {
+    const mock = stubFetch(async () => jsonResponse(completion()));
+    const other: LlmRequest = {
+      settings: { provider: "openai", model: "gpt", reasoningEffort: "low" },
+      messages: MESSAGES,
+      jsonSchema: SCHEMA,
+    };
+    await expect(llamacppProvider.chat(other)).rejects.toThrow(RangeError);
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it("calls the fetch it was given, and not the global one", async () => {
+    const globalMock = stubFetch(async () => jsonResponse(completion()));
+    const injected = vi.fn(async () => jsonResponse(completion({ content: '{"message":"x"}' })));
+    const provider = createLlamacppProvider({ fetch: injected });
+    const result = await provider.chat(request());
+    expect(result.content).toBe('{"message":"x"}');
+    expect(injected).toHaveBeenCalledTimes(1);
+    expect(globalMock).not.toHaveBeenCalled();
   });
 });

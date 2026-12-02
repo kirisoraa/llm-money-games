@@ -20,9 +20,8 @@ import {
   isSeat,
   validateConfig,
 } from "../engine/index.js";
-import { normaliseServerUrl } from "../players/llm/llamacpp.js";
 import type { ChatMessage } from "../players/llm/messages.js";
-import type { ThinkingLevel } from "../players/llm/provider.js";
+import { type LlmSettings, validateLlmSettings } from "../players/llm/settings.js";
 import type { MockStrategy } from "../players/mock.js";
 
 /** The run ids that the store accepts: lowercase letters, digits and hyphens, 1 to 64 characters. */
@@ -33,19 +32,12 @@ export function isRunId(id: unknown): id is string {
   return typeof id === "string" && RUN_ID_PATTERN.test(id);
 }
 
-/** Who plays one seat. An `llm` seat asks a model server for each reply. */
+/**
+ * Who plays one seat. An `llm` seat asks a model for each reply. Its settings depend on the provider
+ * (see settings.ts); the system prompt is common to every provider.
+ */
 export type PlayerSetup =
-  | {
-      kind: "llm";
-      name: string;
-      llm: {
-        provider: "llamacpp";
-        serverUrl: string;
-        model: string;
-        thinking: ThinkingLevel;
-        systemPrompt: string;
-      };
-    }
+  | { kind: "llm"; name: string; llm: LlmSettings & { systemPrompt: string } }
   | { kind: "human"; name: string }
   | { kind: "mock"; name: string; strategy: MockStrategy };
 
@@ -125,7 +117,6 @@ export interface RunRecord {
   revision: number;
 }
 
-const THINKING_LEVELS: readonly ThinkingLevel[] = ["default", "off", "low", "medium", "high"];
 const MOCK_STRATEGIES: readonly MockStrategy[] = ["random", "cooperative", "greedy"];
 const VIEW_KINDS: readonly string[] = ["spectator", "player"];
 
@@ -135,39 +126,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonNegativeInteger(n: unknown): boolean {
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-}
-
-/** True when the address works as a server URL after the provider's normalisation. */
-function isServerUrl(raw: string): boolean {
-  try {
-    const { protocol } = new URL(normaliseServerUrl(raw));
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function llmErrors(seat: string, llm: unknown): string[] {
-  if (!isRecord(llm)) {
-    return [`${seat} needs LLM settings.`];
-  }
-  const errors: string[] = [];
-  if (llm.provider !== "llamacpp") {
-    errors.push(`${seat} has an unknown LLM provider.`);
-  }
-  if (typeof llm.serverUrl !== "string" || !isServerUrl(llm.serverUrl)) {
-    errors.push(`${seat} needs a valid server URL, such as http://localhost:33635.`);
-  }
-  if (typeof llm.model !== "string" || llm.model.trim() === "") {
-    errors.push(`${seat} needs a model id.`);
-  }
-  if (!(THINKING_LEVELS as readonly unknown[]).includes(llm.thinking)) {
-    errors.push(`${seat} has an unknown thinking level.`);
-  }
-  if (typeof llm.systemPrompt !== "string") {
-    errors.push(`${seat} needs a system prompt.`);
-  }
-  return errors;
 }
 
 /**
@@ -202,7 +160,7 @@ export function validateRunSetup(setup: RunSetup): string[] {
         }
         break;
       case "llm":
-        errors.push(...llmErrors(seat, record.llm));
+        errors.push(...validateLlmSettings(seat, record.llm));
         break;
       default:
         errors.push(`${seat} has an unknown player kind.`);

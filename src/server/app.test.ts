@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LIMITS, type Seat, getPendingRequest, getPlayerView } from "../engine/index.js";
-import { type LlmProvider, type LlmResult, ProviderError } from "../players/llm/provider.js";
+import {
+  type LlmProvider,
+  type LlmResult,
+  type ModelInfo,
+  ProviderError,
+} from "../players/llm/provider.js";
+import { listedModels, registryOf } from "../players/llm/__fixtures__/registry.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { createMockPlayer } from "../players/mock.js";
 import { RunController } from "../run/controller.js";
@@ -45,7 +51,9 @@ function setup(players: PlayerSetup[] = mockPlayers()): RunSetup {
 }
 
 /** The provider of the tests. It never calls a server: each test sets what listModels does. */
-function fakeProvider(listModels: LlmProvider["listModels"] = async () => ["model-a", "model-b"]) {
+function fakeProvider(
+  listModels: LlmProvider["listModels"] = async () => listedModels("model-a", "model-b"),
+) {
   const provider: LlmProvider = {
     id: "llamacpp",
     chat: async (): Promise<LlmResult> => {
@@ -75,11 +83,14 @@ interface HarnessOptions {
 async function harness(options: HarnessOptions = {}) {
   const dir = await mkdtemp(join(tmpdir(), "run-server-"));
   const provider = fakeProvider(options.listModels);
-  const { store, events, controller } = createServerContext({ runsDir: dir, provider });
+  const { store, events, controller } = createServerContext({
+    runsDir: dir,
+    providers: registryOf(provider),
+  });
   const app = createApp({
     controller,
     store,
-    provider,
+    providers: registryOf(provider),
     events,
     webDir: options.webDir,
     allowedHosts: options.allowedHosts,
@@ -472,11 +483,16 @@ describe("export", () => {
 
 describe("model list", () => {
   it("returns the model ids of the server", async () => {
-    const provider = await harness({ listModels: async () => ["model-a", "model-b"] });
+    const provider = await harness({ listModels: async () => listedModels("model-a", "model-b") });
     try {
       const res = await provider.app.request("/api/llm/models", json({ serverUrl: "localhost:1" }));
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ models: ["model-a", "model-b"] });
+      expect(await res.json()).toEqual({
+        models: [
+          { id: "model-a", label: "model-a", free: null },
+          { id: "model-b", label: "model-b", free: null },
+        ],
+      });
     } finally {
       await rm(provider.dir, { recursive: true, force: true });
     }
@@ -516,6 +532,66 @@ describe("model list", () => {
 
       const empty = await provider.app.request("/api/llm/models", json({ serverUrl: "  " }));
       expect(empty.status).toBe(400);
+    } finally {
+      await rm(provider.dir, { recursive: true, force: true });
+    }
+  });
+  it("reads the provider and the server address, and answers 400 for an unknown provider", async () => {
+    let seenQuery: unknown;
+    const provider = await harness({
+      listModels: async (query) => {
+        seenQuery = query;
+        return listedModels("model-a");
+      },
+    });
+    try {
+      const res = await provider.app.request(
+        "/api/llm/models",
+        json({ provider: "llamacpp", serverUrl: "localhost:1" }),
+      );
+      expect(res.status).toBe(200);
+      expect(seenQuery).toEqual({ serverUrl: "localhost:1" });
+
+      const unknown = await provider.app.request(
+        "/api/llm/models",
+        json({ provider: "nope", serverUrl: "http://x" }),
+      );
+      expect(unknown.status).toBe(400);
+      expect(await unknown.json()).toEqual({
+        error: "The provider must be one of: llamacpp.",
+      });
+
+      const notText = await provider.app.request("/api/llm/models", json({ provider: 3 }));
+      expect(notText.status).toBe(400);
+    } finally {
+      await rm(provider.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("answers 400 for a provider that needs a server address, when none is given", async () => {
+    const provider = await harness();
+    try {
+      const res = await provider.app.request("/api/llm/models", json({ provider: "llamacpp" }));
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toContain("The server URL");
+    } finally {
+      await rm(provider.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("answers 401 with the kind auth when a credential is missing", async () => {
+    const provider = await harness({
+      listModels: async () => {
+        throw new ProviderError("auth", "No key is set up on this server.");
+      },
+    });
+    try {
+      const res = await provider.app.request("/api/llm/models", json({ serverUrl: "http://x" }));
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({
+        error: "No key is set up on this server.",
+        kind: "auth",
+      });
     } finally {
       await rm(provider.dir, { recursive: true, force: true });
     }
@@ -655,11 +731,16 @@ describe("internal errors", () => {
     const provider = fakeProvider();
     const controller = new RunController({
       store,
-      provider,
+      providers: registryOf(provider),
       now: () => new Date(),
       onChange: () => undefined,
     });
-    const app = createApp({ controller, store, provider, events: new RunEvents() });
+    const app = createApp({
+      controller,
+      store,
+      providers: registryOf(provider),
+      events: new RunEvents(),
+    });
     const original = console.error;
     console.error = () => undefined;
     try {
@@ -749,7 +830,7 @@ describe("the Host header", () => {
       createApp({
         controller: h.controller,
         store: h.store,
-        provider: fakeProvider(),
+        providers: registryOf(fakeProvider()),
         events: h.events,
         allowedHosts: ["bad/host"],
       }),
@@ -898,7 +979,7 @@ describe("the model list time limit", () => {
       modelListTimeoutMs: 20,
       listModels: (_url, signal) => {
         seen = signal;
-        return new Promise<string[]>((_resolve, reject) => {
+        return new Promise<ModelInfo[]>((_resolve, reject) => {
           signal?.addEventListener("abort", () =>
             reject(new ProviderError("aborted", "The call was aborted.")),
           );
@@ -924,7 +1005,7 @@ describe("the model list time limit", () => {
     const quick = await harness({
       listModels: async (_url, signal) => {
         seen = signal;
-        return ["model-a"];
+        return listedModels("model-a");
       },
     });
     const gone = new AbortController();
@@ -951,7 +1032,7 @@ describe("the server started by main.ts", () => {
       port: 0,
       host: "127.0.0.1",
       runsDir: dir,
-      provider: fakeProvider(),
+      providers: registryOf(fakeProvider()),
     });
     try {
       expect(running.port).toBeGreaterThan(0);

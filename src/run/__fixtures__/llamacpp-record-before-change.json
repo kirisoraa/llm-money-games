@@ -1,0 +1,427 @@
+{
+  "formatVersion": 1,
+  "id": "2026-01-31-1530-ab12",
+  "createdAt": "2026-01-31T15:30:00.000Z",
+  "updatedAt": "2026-01-31T15:30:02.000Z",
+  "setup": {
+    "players": [
+      {
+        "kind": "llm",
+        "name": "Ann",
+        "llm": {
+          "provider": "llamacpp",
+          "serverUrl": "http://localhost:33635",
+          "model": "gemma4-26b-a4b-qat-uncensored-mtp",
+          "thinking": "low",
+          "systemPrompt": "You play the game."
+        }
+      },
+      {
+        "kind": "human",
+        "name": "Ben"
+      },
+      {
+        "kind": "mock",
+        "name": "Cid",
+        "strategy": "random"
+      },
+      {
+        "kind": "mock",
+        "name": "Dee",
+        "strategy": "cooperative"
+      },
+      {
+        "kind": "mock",
+        "name": "Eve",
+        "strategy": "greedy"
+      }
+    ],
+    "limits": {
+      "preChoice": 2,
+      "postRound": 2,
+      "market": 2,
+      "negotiation": 2
+    },
+    "maxRetries": 2,
+    "seed": "old-record-seed",
+    "viewMode": {
+      "kind": "player",
+      "seat": 1
+    },
+    "balanceVisibility": "private"
+  },
+  "state": {
+    "version": 1,
+    "config": {
+      "seed": "old-record-seed",
+      "playerNames": ["Ann", "Ben", "Cid", "Dee", "Eve"],
+      "limits": {
+        "preChoice": 2,
+        "postRound": 2,
+        "market": 2,
+        "negotiation": 2
+      },
+      "balanceVisibility": "private",
+      "rules": {
+        "briefcase": 500000,
+        "game1": {
+          "prizes": [10000, 30000, 50000],
+          "maxTickets": 20,
+          "finalRoundMedals": 1
+        },
+        "game2": {
+          "prizeMultipliers": [2000, 5000, 10000],
+          "maxNumber": 5,
+          "finalRoundMedals": 2
+        },
+        "game3": {
+          "stake": 10000,
+          "multipliersPercent": [120, 150, 200],
+          "medals": 2
+        },
+        "game4": {
+          "rounds": [
+            {
+              "prizes": [
+                {
+                  "id": "A",
+                  "label": "$250",
+                  "cash": 25000,
+                  "medals": 0
+                },
+                {
+                  "id": "B",
+                  "label": "$100",
+                  "cash": 10000,
+                  "medals": 0
+                },
+                {
+                  "id": "C",
+                  "label": "$50",
+                  "cash": 5000,
+                  "medals": 0
+                },
+                {
+                  "id": "D",
+                  "label": "$0",
+                  "cash": 0,
+                  "medals": 0
+                },
+                {
+                  "id": "E",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                }
+              ],
+              "boostedPrizes": [
+                {
+                  "id": "A",
+                  "label": "$250",
+                  "cash": 25000,
+                  "medals": 0
+                },
+                {
+                  "id": "B",
+                  "label": "$100",
+                  "cash": 10000,
+                  "medals": 0
+                },
+                {
+                  "id": "C",
+                  "label": "$50",
+                  "cash": 5000,
+                  "medals": 0
+                },
+                {
+                  "id": "D",
+                  "label": "$0",
+                  "cash": 0,
+                  "medals": 0
+                },
+                {
+                  "id": "E",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                }
+              ]
+            },
+            {
+              "prizes": [
+                {
+                  "id": "A",
+                  "label": "$500",
+                  "cash": 50000,
+                  "medals": 0
+                },
+                {
+                  "id": "B",
+                  "label": "$100",
+                  "cash": 10000,
+                  "medals": 0
+                },
+                {
+                  "id": "C",
+                  "label": "$0",
+                  "cash": 0,
+                  "medals": 0
+                },
+                {
+                  "id": "D",
+                  "label": "-$100",
+                  "cash": -10000,
+                  "medals": 0
+                },
+                {
+                  "id": "E",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                }
+              ],
+              "boostedPrizes": [
+                {
+                  "id": "A",
+                  "label": "$500",
+                  "cash": 50000,
+                  "medals": 0
+                },
+                {
+                  "id": "B",
+                  "label": "$250",
+                  "cash": 25000,
+                  "medals": 0
+                },
+                {
+                  "id": "C",
+                  "label": "$0",
+                  "cash": 0,
+                  "medals": 0
+                },
+                {
+                  "id": "D",
+                  "label": "-$100",
+                  "cash": -10000,
+                  "medals": 0
+                },
+                {
+                  "id": "E",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                }
+              ]
+            },
+            {
+              "prizes": [
+                {
+                  "id": "A",
+                  "label": "$500",
+                  "cash": 50000,
+                  "medals": 0
+                },
+                {
+                  "id": "B",
+                  "label": "$250",
+                  "cash": 25000,
+                  "medals": 0
+                },
+                {
+                  "id": "C",
+                  "label": "$0",
+                  "cash": 0,
+                  "medals": 0
+                },
+                {
+                  "id": "D",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                },
+                {
+                  "id": "E",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                }
+              ],
+              "boostedPrizes": [
+                {
+                  "id": "A",
+                  "label": "$1,000",
+                  "cash": 100000,
+                  "medals": 0
+                },
+                {
+                  "id": "B",
+                  "label": "$250",
+                  "cash": 25000,
+                  "medals": 0
+                },
+                {
+                  "id": "C",
+                  "label": "$0",
+                  "cash": 0,
+                  "medals": 0
+                },
+                {
+                  "id": "D",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                },
+                {
+                  "id": "E",
+                  "label": "1 medal",
+                  "cash": 0,
+                  "medals": 1
+                }
+              ]
+            }
+          ],
+          "finalCleanSweepBriefcaseBonus": 100000
+        },
+        "game5": {
+          "maxProposals": 3,
+          "votesRequired": 3
+        }
+      }
+    },
+    "rng": [2519332088, 1136903479, 3079450107, 1650891828],
+    "step": 0,
+    "balances": [0, 0, 0, 0, 0],
+    "medals": [0, 0, 0, 0, 0],
+    "briefcase": 500000,
+    "log": [
+      {
+        "game": "game1",
+        "round": null,
+        "audience": {
+          "kind": "public"
+        },
+        "body": {
+          "type": "gm",
+          "text": "Five seats play in order, Seat 1 to Seat 5. Everyone starts with $0.00 and 0 medals. Messages are public and at most 2000 characters, and a player may send no message. Finished players are skipped. Money gifts are allowed only in the post-round discussions, the medal trading window and the final discussion after Game 5. Medals change hands only in the medal trading window. Gifts are public. The briefcase holds $5,000.00. Game 4 can raise it to $6,000.00, and the player with the most medals after the medal trading window controls it. Nothing outside the game counts, and the game enforces no deal except an accepted Game 5 proposal. The game never chooses for a player.",
+          "tag": "rules"
+        },
+        "id": 0
+      },
+      {
+        "game": "game1",
+        "round": null,
+        "audience": {
+          "kind": "public"
+        },
+        "body": {
+          "type": "gm",
+          "text": "Game 1: Prize draw begins.",
+          "tag": "phase"
+        },
+        "id": 1
+      },
+      {
+        "game": "game1",
+        "round": 1,
+        "audience": {
+          "kind": "public"
+        },
+        "body": {
+          "type": "gm",
+          "text": "Game 1: Prize draw, round 1 of 3. The prizes are round 1 $100.00, round 2 $300.00, round 3 $500.00. This round's prize is $100.00. Each player secretly enters from 0 to 20 tickets. Let T be the total of all tickets. If T is 0, nobody wins. Otherwise one ticket is drawn at random. Tickets are laid out in seat order, so each seat owns a block of tickets equal to its count. The winner receives the prize divided by T, rounded down to a whole cent. The draw is secret: each player learns only whether they won. The winner learns T and their prize. Ticket counts are never revealed to players. The round 3 winner also gets 1 medal. In round 3 the gamemaster names the medal winner publicly, but not the amount. If nobody enters tickets in round 3, the gamemaster announces that nobody won the medal.",
+          "tag": "rules"
+        },
+        "id": 2
+      }
+    ],
+    "phase": {
+      "game": "game1",
+      "round": 1,
+      "discussion": {
+        "kind": "pre-choice",
+        "participants": [0, 1, 2, 3, 4],
+        "deciders": [0, 1, 2, 3, 4],
+        "finished": [],
+        "turnsUsed": 0,
+        "turnLimit": 2,
+        "cursor": 0,
+        "forced": false
+      }
+    },
+    "games": {
+      "game1": [
+        {
+          "round": 1,
+          "tickets": [null, null, null, null, null],
+          "total": 0,
+          "winner": null,
+          "prize": 0,
+          "resolved": false
+        }
+      ],
+      "game2": [],
+      "game3": null,
+      "game4": [],
+      "briefcaseAward": null,
+      "game5": null
+    },
+    "segmentStartBalances": {
+      "game1": [0, 0, 0, 0, 0]
+    },
+    "finished": false
+  },
+  "turns": [
+    {
+      "index": 0,
+      "seat": 0,
+      "step": 0,
+      "logCursor": 0,
+      "request": {
+        "seat": 0,
+        "game": "game1",
+        "round": 1,
+        "context": "pre-choice",
+        "allow": {
+          "message": true,
+          "submit": {
+            "kind": "tickets",
+            "min": 0,
+            "max": 20
+          },
+          "gifts": false,
+          "medalGifts": false,
+          "done": false,
+          "draftSplit": false,
+          "proposal": false,
+          "takeCar": false
+        },
+        "turnsUsed": 0,
+        "turnLimit": 2
+      },
+      "requestText": "Reply with JSON.",
+      "attempts": [
+        {
+          "startedAt": "2026-01-31T15:30:01.000Z",
+          "finishedAt": "2026-01-31T15:30:02.000Z",
+          "source": "llm",
+          "messages": [
+            {
+              "role": "system",
+              "content": "You play the game."
+            }
+          ],
+          "rawOutput": "not json",
+          "reasoning": "Thinking about it.",
+          "error": "The reply is not JSON.",
+          "failure": "invalid",
+          "durationMs": 1000
+        }
+      ],
+      "accepted": null,
+      "acceptedText": null
+    }
+  ],
+  "status": "paused",
+  "error": null,
+  "revision": 3
+}

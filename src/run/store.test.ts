@@ -11,7 +11,14 @@ import {
   type TurnRecord,
   createRunRecord,
   isRunId,
+  validateRunSetup,
 } from "./types.js";
+
+/** A record that the code before the provider contract saved, with one llama.cpp seat and one rejected try. */
+const BEFORE_CHANGE_RECORD = new URL(
+  "./__fixtures__/llamacpp-record-before-change.json",
+  import.meta.url,
+);
 
 const ID = "2026-01-31-1530-ab12";
 const NOW = new Date("2026-01-31T15:30:00.000Z");
@@ -358,5 +365,29 @@ describe("createRunId", () => {
   it("gives different suffixes for ids made at the same time", () => {
     const ids = new Set(Array.from({ length: 50 }, () => createRunId(NOW)));
     expect(ids.size).toBeGreaterThan(45);
+  });
+});
+
+describe("RunStore and the provider contract", () => {
+  it("loads a llama.cpp record saved before the provider contract, and it validates", async () => {
+    const text = await readFile(BEFORE_CHANGE_RECORD, "utf8");
+    await mkdir(join(root, "runs", ID), { recursive: true });
+    await writeFile(join(root, "runs", ID, "run.json"), text);
+
+    const loaded = await store.load(ID);
+    expect(validateRunSetup(loaded.setup)).toEqual([]);
+    expect(loaded.setup.players[0]).toEqual({
+      kind: "llm",
+      name: "Ann",
+      llm: {
+        provider: "llamacpp",
+        serverUrl: "http://localhost:33635",
+        model: "gemma4-26b-a4b-qat-uncensored-mtp",
+        thinking: "low",
+        systemPrompt: "You play the game.",
+      },
+    });
+    expect(loaded.status).toBe("paused");
+    expect(loaded.turns[0]?.attempts[0]?.error).toBe("The reply is not JSON.");
   });
 });

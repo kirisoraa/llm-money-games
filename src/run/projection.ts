@@ -19,7 +19,7 @@ import {
   getFinalResults,
   getPlayerView,
 } from "../engine/index.js";
-import type { ThinkingLevel } from "../players/llm/provider.js";
+import type { LlmSettings } from "../players/llm/settings.js";
 import type { MockStrategy } from "../players/mock.js";
 import type {
   PlayerSetup,
@@ -34,19 +34,12 @@ import type {
 /** The message that replaces the text of another seat's error in a player view. */
 export const HIDDEN_ERROR_MESSAGE = "Hidden from this view.";
 
-/** One player's setup as one viewer may see it. A system prompt is null when it is hidden. */
+/**
+ * One player's setup as one viewer may see it. The settings of an LLM seat are copied as they are, whatever
+ * the provider. A system prompt is null when it is hidden.
+ */
 export type PlayerSetupView =
-  | {
-      kind: "llm";
-      name: string;
-      llm: {
-        provider: "llamacpp";
-        serverUrl: string;
-        model: string;
-        thinking: ThinkingLevel;
-        systemPrompt: string | null;
-      };
-    }
+  | { kind: "llm"; name: string; llm: LlmSettings & { systemPrompt: string | null } }
   | { kind: "human"; name: string }
   | { kind: "mock"; name: string; strategy: MockStrategy };
 

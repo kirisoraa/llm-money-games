@@ -32,8 +32,9 @@ import {
   getFinalResults,
   seatNumber,
 } from "../engine/index.js";
-import { llamacppProvider } from "../players/llm/llamacpp.js";
-import type { LlmProvider } from "../players/llm/provider.js";
+import type { ProviderRegistry } from "../players/llm/provider.js";
+import { NO_CREDENTIALS, createProviderRegistry } from "../players/llm/registry.js";
+import { cleanLlmSettings } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { RunController } from "../run/controller.js";
 import { RunStore, createRunId } from "../run/store.js";
@@ -202,14 +203,8 @@ function cleanPlayer(player: PlayerSetup): PlayerSetup {
       return { kind: "human", name: player.name };
     case "mock":
       return { kind: "mock", name: player.name, strategy: player.strategy };
-    case "llm": {
-      const { provider, serverUrl, model, thinking, systemPrompt } = player.llm;
-      return {
-        kind: "llm",
-        name: player.name,
-        llm: { provider, serverUrl, model, thinking, systemPrompt },
-      };
-    }
+    case "llm":
+      return { kind: "llm", name: player.name, llm: cleanLlmSettings(player.llm) };
   }
 }
 
@@ -398,7 +393,7 @@ async function createRun(store: RunStore, setup: RunSetup, now: Date): Promise<s
 /** The dependencies of a play: the store, the chat provider, a line printer, the clock and an abort. */
 export interface PlayDeps {
   store: RunStore;
-  provider: LlmProvider;
+  providers: ProviderRegistry;
   out: (line: string) => void;
   now?: () => Date;
   /** When this is aborted (Ctrl-C or SIGTERM), the run is paused and the runner exits with 130. */
@@ -418,7 +413,7 @@ export interface PlayOutcome {
  * has settled, with the exit code (see the file header).
  */
 export async function playRun(request: PlayRequest, deps: PlayDeps): Promise<PlayOutcome> {
-  const { store, provider, out } = deps;
+  const { store, providers, out } = deps;
   const now = deps.now ?? (() => new Date());
   const progress = new Progress(out);
   const until = request.until;
@@ -440,7 +435,7 @@ export async function playRun(request: PlayRequest, deps: PlayDeps): Promise<Pla
   let stopping = false;
   const controller: RunController = new RunController({
     store,
-    provider,
+    providers,
     now,
     onChange: (record) => {
       progress.report(record);
@@ -574,7 +569,7 @@ async function readSetup(path: string): Promise<RunSetup> {
 export interface CliIo {
   out: (line: string) => void;
   err: (line: string) => void;
-  provider: LlmProvider;
+  providers: ProviderRegistry;
   store?: RunStore;
   now?: () => Date;
   signal?: AbortSignal;
@@ -604,7 +599,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         : command;
     const outcome = await playRun(request, {
       store: io.store ?? new RunStore(),
-      provider: io.provider,
+      providers: io.providers,
       out: io.out,
       now: io.now,
       signal: io.signal,
@@ -628,7 +623,7 @@ async function main(): Promise<void> {
   process.exitCode = await runCli(process.argv.slice(2), {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-    provider: llamacppProvider,
+    providers: createProviderRegistry({ credentials: NO_CREDENTIALS }),
     signal: interrupt.signal,
   });
 }

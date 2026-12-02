@@ -1,8 +1,9 @@
 /**
  * The llama.cpp chat provider (see docs/PROVIDERS.md). It calls the OpenAI-compatible endpoint of a
  * llama-server with a non-streaming POST, asks for a JSON reply with `response_format`, and reads the
- * reasoning text from `reasoning_content`. It uses the global `fetch`. It does the network I/O only:
- * the prompt comes from messages.ts and the reply is checked by parse.ts.
+ * reasoning text from `reasoning_content`. It uses the global `fetch` unless the caller gives another
+ * one. It does the network I/O only: the prompt comes from messages.ts and the reply is checked by
+ * parse.ts.
  */
 
 import {
@@ -10,9 +11,23 @@ import {
   type LlmRequest,
   type LlmResult,
   type LlmUsage,
+  type ModelInfo,
+  type ModelQuery,
   ProviderError,
   type ThinkingLevel,
 } from "./provider.js";
+import type { LlmSettings } from "./settings.js";
+
+/** The settings of a llama.cpp seat: the branch of LlmSettings for this provider. */
+export type LlamacppSettings = Extract<LlmSettings, { provider: "llamacpp" }>;
+
+/** The fetch function a provider calls. The default is the global one, looked up at each call. */
+export type FetchFunction = typeof fetch;
+
+/** The options of the llama.cpp provider. Tests may pass their own fetch. */
+export interface LlamacppOptions {
+  fetch?: FetchFunction;
+}
 
 /** The time limit of one call when the request gives none: 600 seconds. */
 export const DEFAULT_TIMEOUT_MS = 600_000;
@@ -59,17 +74,30 @@ export function normaliseServerUrl(raw: string): string {
   return withScheme.replace(/\/+$/, "");
 }
 
-/** The JSON body of a chat request: the messages, the schema and the thinking fields. */
+/**
+ * The llama.cpp settings of a request. Throws a RangeError when the request holds the settings of another
+ * provider, which is a bug in the caller.
+ */
+export function llamacppSettingsOf(req: LlmRequest): LlamacppSettings {
+  const { settings } = req;
+  if (settings.provider !== "llamacpp") {
+    throw new RangeError(`The llama.cpp provider cannot send settings for "${settings.provider}".`);
+  }
+  return settings;
+}
+
+/** The JSON body of a chat request: the model, the messages, the schema and the thinking fields. */
 export function buildChatBody(req: LlmRequest): Record<string, unknown> {
+  const settings = llamacppSettingsOf(req);
   return {
-    model: req.model,
+    model: settings.model,
     messages: req.messages,
     stream: false,
     response_format: {
       type: "json_schema",
       json_schema: { name: "turn_reply", schema: req.jsonSchema, strict: true },
     },
-    ...thinkingFields(req.thinking),
+    ...thinkingFields(settings.thinking),
   };
 }
 
@@ -109,6 +137,7 @@ function detail(error: unknown): string {
  * ProviderError.
  */
 async function send(
+  fetcher: FetchFunction,
   url: string,
   init: { method: "GET" | "POST"; body?: string },
   limits: { signal: AbortSignal | undefined; timeoutMs: number },
@@ -145,7 +174,7 @@ async function send(
     if (init.body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
-    const response = await fetch(url, {
+    const response = await fetcher(url, {
       method: init.method,
       headers,
       body: init.body,
@@ -213,28 +242,47 @@ function readModelIds(text: string): string[] {
   });
 }
 
-/** The llama.cpp provider. It is stateless, so one instance serves every seat. */
-export const llamacppProvider: LlmProvider = {
-  id: "llamacpp",
+/**
+ * Creates a llama.cpp provider. It is stateless, so one instance serves every seat. Without options it calls
+ * the global fetch, which is looked up at each call.
+ */
+export function createLlamacppProvider(options: LlamacppOptions = {}): LlmProvider {
+  const fetcher: FetchFunction = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  return {
+    id: "llamacpp",
 
-  async chat(req: LlmRequest): Promise<LlmResult> {
-    const timeoutMs = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-      throw new RangeError(`timeoutMs must be a positive number, got ${timeoutMs}.`);
-    }
-    const url = `${normaliseServerUrl(req.serverUrl)}${CHAT_PATH}`;
-    const started = performance.now();
-    const text = await send(
-      url,
-      { method: "POST", body: JSON.stringify(buildChatBody(req)) },
-      { signal: req.signal, timeoutMs },
-    );
-    return { ...readChatBody(text), durationMs: performance.now() - started };
-  },
+    async chat(req: LlmRequest): Promise<LlmResult> {
+      const timeoutMs = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+        throw new RangeError(`timeoutMs must be a positive number, got ${timeoutMs}.`);
+      }
+      const url = `${normaliseServerUrl(llamacppSettingsOf(req).serverUrl)}${CHAT_PATH}`;
+      const started = performance.now();
+      const text = await send(
+        fetcher,
+        url,
+        { method: "POST", body: JSON.stringify(buildChatBody(req)) },
+        { signal: req.signal, timeoutMs },
+      );
+      return { ...readChatBody(text), durationMs: performance.now() - started };
+    },
 
-  async listModels(serverUrl: string, signal?: AbortSignal): Promise<string[]> {
-    const url = `${normaliseServerUrl(serverUrl)}${MODELS_PATH}`;
-    const text = await send(url, { method: "GET" }, { signal, timeoutMs: DEFAULT_TIMEOUT_MS });
-    return readModelIds(text);
-  },
-};
+    async listModels(query: ModelQuery, signal?: AbortSignal): Promise<ModelInfo[]> {
+      if (query.serverUrl === undefined) {
+        throw new RangeError("A llama.cpp model list needs a server URL.");
+      }
+      const url = `${normaliseServerUrl(query.serverUrl)}${MODELS_PATH}`;
+      const text = await send(
+        fetcher,
+        url,
+        { method: "GET" },
+        { signal, timeoutMs: DEFAULT_TIMEOUT_MS },
+      );
+      // The label is the id: llama.cpp gives no display name, and it does not say whether a model is free.
+      return readModelIds(text).map((id) => ({ id, label: id, free: null }));
+    },
+  };
+}
+
+/** The llama.cpp provider that the server and the CLI use. */
+export const llamacppProvider: LlmProvider = createLlamacppProvider();

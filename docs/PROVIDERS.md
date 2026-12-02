@@ -6,7 +6,7 @@ This document describes the LLM chat providers that the players layer uses (see 
 
 1.1 `ThinkingLevel` is `default`, `off`, `low`, `medium` or `high`.
 
-1.2 `LlmRequest` holds the server URL, the model id, the thinking level, the chat messages, the JSON Schema of the reply, and optionally an abort signal and a time limit in milliseconds.
+1.2 `LlmRequest` holds the provider settings of the seat (`settings`, see section 7), the chat messages, the JSON Schema of the reply, and optionally an abort signal and a time limit in milliseconds. The system prompt is not a setting: it is part of the messages.
 
 1.3 `LlmResult` holds the reply text (`content`), the reasoning text (`reasoning`, or null when the server sends none), the finish reason, the token usage (or null) and the call duration in milliseconds.
 
@@ -17,8 +17,9 @@ This document describes the LLM chat providers that the players layer uses (see 
 - `timeout`: the call ran past its time limit. The default limit is 600 seconds.
 - `aborted`: the caller cancelled the call through its signal. A caller's cancel and a time limit are told apart, so a timeout is never reported as an abort.
 - `bad-response`: the server answered 2xx, but the body is not JSON, has no `choices[0].message.content` text, or (for model listing) has no `data` list of ids.
+- `auth`: a credential is missing, such as an API key that is not set, a sign-in that does not exist, or a token that could not be renewed. llama.cpp never sends this kind.
 
-1.5 The server URL is normalised before each call. `http://` is added when the scheme is missing, and trailing slashes are removed. An empty URL is a RangeError.
+1.5 The llama.cpp server URL is normalised before each call. `http://` is added when the scheme is missing, and trailing slashes are removed. An empty URL is a RangeError.
 
 ## 2. The llama.cpp request
 
@@ -32,7 +33,7 @@ This document describes the LLM chat providers that the players layer uses (see 
 
 2.2 The reply is read from `choices[0].message.content`. The reasoning is read from `choices[0].message.reasoning_content` when it is a string. The finish reason is `choices[0].finish_reason`. The usage is `usage.prompt_tokens` and `usage.completion_tokens`.
 
-2.3 Model listing is `GET {serverUrl}/v1/models`. The ids are read from the `data` list.
+2.3 Model listing is `GET {serverUrl}/v1/models`. The ids are read from the `data` list. Each id becomes a model with the same label, and its `free` flag is null, because llama.cpp does not say whether a model is free.
 
 2.4 No `max_tokens` is sent. The server's own generation limit applies.
 
@@ -91,3 +92,17 @@ The smoke test uses a 300-second time limit for the chat call, and a 15-second l
 - Streaming, other providers and `max_tokens` are outside the scope of this ticket.
 - The timeouts, aborts and the `bad-response` kind are tested with a mocked `fetch` only. The real server was not stopped mid-call.
 - The structured output check with thinking used a handful of prompts, not a full game. Replies that fail `parseReply` are not counted in the smoke runs above; they would be reported as rejected.
+
+## 7. Provider contract
+
+This section describes the parts that every provider shares: the catalog, the settings, the registry and the credentials. The code is in `catalog.ts`, `settings.ts`, `registry.ts` and `provider.ts`.
+
+7.1 **The catalog.** `PROVIDER_CATALOG` in `catalog.ts` lists each provider once. An entry has the id, the label, the group (`local`, `api` or `subscription`), the credential it needs (none, an environment variable, or a sign-in), whether it needs a server address, whether its model list says which models are free, and its settings. A setting is a `select` (a list of values) or an `integer` (with a range, and a `shownWhen` that shows it only when another setting has a given value). Only llama.cpp is listed in this version, with one select setting, `thinking`. `catalogEntry(id)` returns the entry, or null for an id that the catalog does not list.
+
+7.2 **The settings.** `LlmSettings` in `settings.ts` is a union with one shape for each family of providers: a server address, a model and a thinking level for llama.cpp; a model and a reasoning effort for the OpenAI-style providers; a model, a thinking mode, a thinking budget and an effort for the Anthropic-style providers. A seat's setup holds its settings and its system prompt. `validateLlmSettings(seat, llm)` checks them against the catalog, and it reports a provider that the catalog does not list without checking the other catalog fields. `cleanLlmSettings(llm)` keeps only the provider, the model, the system prompt, the server address when the provider needs one, and the catalog fields. Any other key is dropped, so a key or a token that a client sends is never saved. A llama.cpp record saved before this contract still loads and validates, because its shape did not change.
+
+7.3 **The registry.** `createProviderRegistry({ credentials, fetch? })` in `registry.ts` holds the providers by id. `get(id)` returns the provider, or null for an id with no provider. This version registers llama.cpp only. The run controller looks up the provider of each LLM seat. A seat whose provider is missing gets a provider failure with the message `No provider is set up for "<id>" on this server.`, and no call is made. The model list route uses the same registry.
+
+7.4 **The credentials.** A provider never reads the environment itself. It asks a `CredentialSource` (in `provider.ts`) for an API key by variable name, or for a subscription token for `codex` or `claude`. `NO_CREDENTIALS` is the source that the server and the command-line runner use in this version. It finds no key, and it refuses a subscription token with an `auth` error. The model list route answers an `auth` error with HTTP 401 and the kind `auth`. No key or token is read, stored or sent in this version.
+
+7.5 **The model list.** `POST /api/llm/models` takes `{ provider?, serverUrl? }`. A missing provider means llama.cpp. An unknown provider gets 400, and so does a provider that needs a server address when none is given. The answer is `{ models: [{ id, label, free }] }`.

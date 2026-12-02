@@ -11,6 +11,7 @@ import {
   getPendingRequest,
 } from "../engine/index.js";
 import { type LlmRequest, type LlmResult, ProviderError } from "../players/llm/provider.js";
+import { listedModels, registryOf } from "../players/llm/__fixtures__/registry.js";
 import { type MockStrategy } from "../players/mock.js";
 import { simulateRun } from "../players/simulate.js";
 import { RunController } from "./controller.js";
@@ -164,7 +165,7 @@ function controllerFor(
   let pauseRequested = false;
   const controller: RunController = new RunController({
     store,
-    provider: {
+    providers: registryOf({
       id: "llamacpp",
       async chat(req): Promise<LlmResult> {
         calls.push(req);
@@ -173,9 +174,9 @@ function controllerFor(
         return { content, reasoning: null, finishReason: "stop", usage: null, durationMs: 1 };
       },
       async listModels() {
-        return ["test-model"];
+        return listedModels("test-model");
       },
-    },
+    }),
     now: () => NOW,
     onChange: (record: RunRecord) => {
       if (!pauseRequested && record.status === "running" && pauseWhen?.(record) === true) {
@@ -247,6 +248,47 @@ describe("RunController", () => {
     expect(record.status).toBe("finished");
     expect(record.turns[0]?.attempts).toHaveLength(6);
     expect(record.turns[0]?.accepted).not.toBeNull();
+  });
+
+  it("sends the seat's settings to its provider", async () => {
+    const store = new RunStore(dir);
+    await createRun(llmAndMocks(), store);
+    const { controller, calls } = controllerFor(dir, VALID);
+
+    await controller.start(ID);
+    await controller.settled(ID);
+
+    expect(calls[0]?.settings).toEqual({
+      provider: "llamacpp",
+      serverUrl: "http://localhost:33635",
+      model: "test-model",
+      thinking: "off",
+    });
+  });
+
+  it("records a missing provider as a provider failure with an auth error, and makes no call", async () => {
+    const store = new RunStore(dir);
+    await createRun(llmAndMocks(), store);
+    const controller = new RunController({
+      store,
+      providers: { get: () => null },
+      now: () => NOW,
+      onChange: () => undefined,
+    });
+
+    await controller.start(ID);
+    await controller.settled(ID);
+
+    const errored = await controller.get(ID);
+    expect(errored.status).toBe("error");
+    expect(errored.error).toMatchObject({
+      kind: "provider",
+      seat: 0,
+      message: 'No provider is set up for "llamacpp" on this server.',
+    });
+    expect(errored.turns[0]?.attempts).toMatchObject([
+      { source: "llm", failure: "provider", rawOutput: "" },
+    ]);
   });
 
   it("gives a new set of retries on a manual retry, and keeps that budget after a restart", async () => {

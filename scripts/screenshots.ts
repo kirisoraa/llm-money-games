@@ -19,7 +19,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "@playwright/test";
 import type { GameId } from "../src/engine/types.js";
-import { llamacppProvider } from "../src/players/llm/llamacpp.js";
+import { NO_CREDENTIALS, createProviderRegistry } from "../src/players/llm/registry.js";
 import { startServer } from "../src/server/main.js";
 import { RunStore } from "../src/run/store.js";
 import { TABS, type TabDef, tabForPhase } from "../src/web/tabs.js";
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
     port: 0,
     host: "127.0.0.1",
     runsDir,
-    provider: llamacppProvider,
+    providers: createProviderRegistry({ credentials: NO_CREDENTIALS }),
     webDir,
     allowedHosts: [],
   });

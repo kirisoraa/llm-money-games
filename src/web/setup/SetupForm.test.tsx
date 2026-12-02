@@ -10,6 +10,11 @@ const DEFAULTS = {
 
 const CREATED_ID = "2026-01-31-1530-abcd";
 
+/** The answer of the model list route for the given ids: each model has its id as its label. */
+function modelList(...ids: string[]): { models: { id: string; label: string; free: null }[] } {
+  return { models: ids.map((id) => ({ id, label: id, free: null })) };
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -282,13 +287,13 @@ describe("SetupForm", () => {
     expect(await screen.findByText(/The models could not be loaded\./)).toBeTruthy();
     expect(screen.getByText(/ECONNREFUSED/)).toBeTruthy();
     expect(requestsTo(fetchMock, "POST", "/api/llm/models")).toEqual([
-      { serverUrl: "http://localhost:33635" },
+      { provider: "llamacpp", serverUrl: "http://localhost:33635" },
     ]);
   });
 
   it("offers the models of a server in the model field", async () => {
     routeApi({
-      "POST /api/llm/models": async () => jsonResponse({ models: ["gemma-a", "qwen-b"] }),
+      "POST /api/llm/models": async () => jsonResponse(modelList("gemma-a", "qwen-b")),
     });
     await renderForm();
 
@@ -341,7 +346,7 @@ describe("SetupForm", () => {
 
   it("clears the model list when the server address changes, typed or copied", async () => {
     routeApi({
-      "POST /api/llm/models": async () => jsonResponse({ models: ["gemma-a"] }),
+      "POST /api/llm/models": async () => jsonResponse(modelList("gemma-a")),
     });
     await renderForm();
     const modelOptions = (seat: number) =>
@@ -384,7 +389,7 @@ describe("SetupForm", () => {
       target: { value: "http://10.0.0.9:8080" },
     });
     await act(async () => {
-      answer(jsonResponse({ models: ["gemma-a"] }));
+      answer(jsonResponse(modelList("gemma-a")));
     });
 
     expect(document.querySelectorAll("#seat-1-models option")).toHaveLength(0);

@@ -30,8 +30,9 @@ import {
   seatNumber,
 } from "../engine/index.js";
 import { renderRequest } from "../players/llm/render.js";
-import type { LlmProvider, LlmResult } from "../players/llm/provider.js";
+import { type LlmResult, ProviderError, type ProviderRegistry } from "../players/llm/provider.js";
 import { replySchema } from "../players/llm/schema.js";
+import { providerSettingsOf } from "../players/llm/settings.js";
 import type { MockPlayer } from "../players/mock.js";
 import { checkLlmReply, llmMessages, llmSeatOf, restoreMockPlayer } from "./players.js";
 import type { RunStore } from "./store.js";
@@ -40,7 +41,8 @@ import type { AttemptRecord, RunRecord, RunStatus, TurnRecord } from "./types.js
 /** The dependencies of a controller. The clock and the save callback are injected for tests. */
 export interface RunControllerDeps {
   store: RunStore;
-  provider: LlmProvider;
+  /** The providers of the LLM seats, looked up by the provider id of each seat. */
+  providers: ProviderRegistry;
   now: () => Date;
   /** Called after every save with a copy of the saved record. */
   onChange: (record: RunRecord) => void;
@@ -480,10 +482,15 @@ export class RunController {
     const started = performance.now();
     let call: { ok: true; result: LlmResult } | { ok: false; message: string };
     try {
-      const result = await this.deps.provider.chat({
-        serverUrl: player.llm.serverUrl,
-        model: player.llm.model,
-        thinking: player.llm.thinking,
+      const provider = this.deps.providers.get(player.llm.provider);
+      if (provider === null) {
+        throw new ProviderError(
+          "auth",
+          `No provider is set up for "${player.llm.provider}" on this server.`,
+        );
+      }
+      const result = await provider.chat({
+        settings: providerSettingsOf(player.llm),
         messages,
         jsonSchema: replySchema(request),
         signal: controller.signal,

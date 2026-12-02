@@ -7,6 +7,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Seat } from "../../engine/seats.js";
+import type { ModelInfo } from "../../players/llm/provider.js";
 import { seatStyle } from "../format.js";
 import { SeatLabel } from "../components/SeatLabel.js";
 import { listModels } from "../api.js";
@@ -65,7 +66,7 @@ export function PlayerRow({
   onChange,
   onCopyToLlm,
 }: PlayerRowProps) {
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelState, setModelState] = useState<ModelState>({ status: "idle" });
   // The server address that the model list belongs to. A different address clears the list and its status.
   const [listedFor, setListedFor] = useState(seat.serverUrl);
@@ -90,7 +91,7 @@ export function PlayerRow({
     pending.current = request;
     setModelState({ status: "loading" });
     try {
-      const list = await listModels(seat.serverUrl.trim(), request.signal);
+      const list = await listModels("llamacpp", seat.serverUrl.trim(), request.signal);
       if (request.signal.aborted) {
         return;
       }
@@ -240,7 +241,7 @@ export function PlayerRow({
               />
               <datalist id={idOf(index, "models")}>
                 {models.map((model) => (
-                  <option key={model} value={model} />
+                  <option key={model.id} value={model.id} />
                 ))}
               </datalist>
               <div className="field-actions">

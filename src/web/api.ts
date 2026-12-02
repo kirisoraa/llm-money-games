@@ -7,6 +7,8 @@
 import { type Seat, seatFromNumber, seatNumber } from "../engine/seats.js";
 import type { DiscussionLimits, TurnReply } from "../engine/types.js";
 import type { RunView } from "../run/projection.js";
+import type { ModelInfo } from "../players/llm/provider.js";
+import type { ProviderId } from "../players/llm/settings.js";
 import type { RunSummary } from "../run/store.js";
 import type { RunRecord, RunSetup, RunStatus, ViewMode } from "../run/types.js";
 
@@ -162,8 +164,16 @@ export function eventsUrl(id: string): string {
   return `${runPath(id)}/events`;
 }
 
-/** The model names that a llama.cpp server offers. */
-export async function listModels(serverUrl: string, signal?: AbortSignal): Promise<string[]> {
-  const body = await postJson<{ models: string[] }>("/api/llm/models", { serverUrl }, signal);
+/** The models that a provider offers. The server address is sent for a provider that needs one. */
+export async function listModels(
+  provider: ProviderId,
+  serverUrl: string,
+  signal?: AbortSignal,
+): Promise<ModelInfo[]> {
+  const body = await postJson<{ models: ModelInfo[] }>(
+    "/api/llm/models",
+    { provider, serverUrl },
+    signal,
+  );
   return body.models;
 }

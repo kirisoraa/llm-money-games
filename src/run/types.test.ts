@@ -77,13 +77,23 @@ describe("validateRunSetup", () => {
     }
   });
 
-  it("rejects an LLM player with an unknown provider or thinking level", () => {
+  it("rejects an LLM player with an unknown provider", () => {
     const players = mockPlayers();
-    players[0] = llmPlayer({ provider: "openai", thinking: "maximum" });
-    expect(validateRunSetup(setup({ players }))).toEqual([
-      "Seat 1 has an unknown LLM provider.",
-      "Seat 1 has an unknown thinking level.",
-    ]);
+    players[0] = llmPlayer({ provider: "openai" });
+    // The catalog fields belong to the provider, so none of them is checked for an unknown provider.
+    expect(validateRunSetup(setup({ players }))).toEqual(["Seat 1 has an unknown LLM provider."]);
+  });
+
+  it("rejects an LLM player with an unknown thinking level", () => {
+    const players = mockPlayers();
+    players[0] = llmPlayer({ thinking: "maximum" });
+    expect(validateRunSetup(setup({ players }))).toEqual(["Seat 1 has an unknown thinking level."]);
+  });
+
+  it("drops the extra keys of an LLM seat when it is saved, and does not reject them", () => {
+    const players = mockPlayers();
+    players[0] = llmPlayer({ apiKey: "secret-key" });
+    expect(validateRunSetup(setup({ players }))).toEqual([]);
   });
 
   it("rejects a player with an unknown kind or mock strategy", () => {

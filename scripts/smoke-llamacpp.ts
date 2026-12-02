@@ -33,9 +33,13 @@ async function main(): Promise<number> {
   const serverUrl = process.env.LLAMACPP_URL ?? DEFAULT_URL;
   const model = process.env.LLAMACPP_MODEL ?? DEFAULT_MODEL;
 
-  const models = await llamacppProvider.listModels(serverUrl, AbortSignal.timeout(LIST_TIMEOUT_MS));
-  if (!models.includes(model)) {
-    console.error(`The server does not list the model "${model}". It lists: ${models.join(", ")}.`);
+  const models = await llamacppProvider.listModels(
+    { serverUrl },
+    AbortSignal.timeout(LIST_TIMEOUT_MS),
+  );
+  const ids = models.map((item) => item.id);
+  if (!ids.includes(model)) {
+    console.error(`The server does not list the model "${model}". It lists: ${ids.join(", ")}.`);
     return 1;
   }
 
@@ -61,9 +65,7 @@ async function main(): Promise<number> {
   const jsonSchema = replySchema(request);
 
   const result = await llamacppProvider.chat({
-    serverUrl,
-    model,
-    thinking,
+    settings: { provider: "llamacpp", serverUrl, model, thinking },
     messages,
     jsonSchema,
     timeoutMs: CALL_TIMEOUT_MS,

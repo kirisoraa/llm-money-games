@@ -10,8 +10,8 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { llamacppProvider } from "../players/llm/llamacpp.js";
-import type { LlmProvider } from "../players/llm/provider.js";
+import type { ProviderRegistry } from "../players/llm/provider.js";
+import { NO_CREDENTIALS, createProviderRegistry } from "../players/llm/registry.js";
 import { createApp, createServerContext } from "./app.js";
 
 export const DEFAULT_PORT = 8787;
@@ -19,12 +19,12 @@ export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_RUNS_DIR = "runs";
 const WEB_DIR = "dist/web";
 
-/** The settings of the server. The provider is passed in, so tests can use a fake one. */
+/** The settings of the server. The providers are passed in, so tests can use fake ones. */
 export interface ServerOptions {
   port: number;
   host: string;
   runsDir: string;
-  provider: LlmProvider;
+  providers: ProviderRegistry;
   /** The built web folder to serve, or undefined to serve no web files. */
   webDir?: string;
   /** Host names, besides localhost, 127.0.0.1, [::1] and the host, that the Host header may name. */
@@ -58,7 +58,7 @@ function listFrom(raw: string | undefined): string[] {
 }
 
 /** The server settings from the environment variables, without the provider. Throws on a bad PORT. */
-export function configFromEnv(env: NodeJS.ProcessEnv): Omit<ServerOptions, "provider"> {
+export function configFromEnv(env: NodeJS.ProcessEnv): Omit<ServerOptions, "providers"> {
   return {
     port: portFrom(env.PORT),
     host: env.HOST?.trim() || DEFAULT_HOST,
@@ -73,11 +73,11 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Omit<ServerOptions, "prov
  * built here, and the controller publishes to the hub, so the streams see every change.
  */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const context = createServerContext({ runsDir: options.runsDir, provider: options.provider });
+  const context = createServerContext({ runsDir: options.runsDir, providers: options.providers });
   const app = createApp({
     controller: context.controller,
     store: context.store,
-    provider: options.provider,
+    providers: options.providers,
     events: context.events,
     webDir: options.webDir,
     allowedHosts: [options.host, ...(options.allowedHosts ?? [])],
@@ -102,7 +102,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
 async function main(): Promise<void> {
   const config = configFromEnv(process.env);
-  const server = await startServer({ ...config, provider: llamacppProvider });
+  const providers = createProviderRegistry({ credentials: NO_CREDENTIALS });
+  const server = await startServer({ ...config, providers });
   console.log(`Run server listening on http://${config.host}:${server.port}`);
 }
 

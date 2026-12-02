@@ -127,10 +127,16 @@ describe("api", () => {
     expect(lastCall(fetchMock).url).toBe("/api/runs");
   });
 
-  it("returns the model names of a model list", async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({ models: ["a", "b"] }));
-    await expect(listModels("http://localhost:33635")).resolves.toEqual(["a", "b"]);
+  it("returns the models of a model list, and sends the provider and the address", async () => {
+    const models = [
+      { id: "a", label: "a", free: null },
+      { id: "b", label: "b", free: null },
+    ];
+    fetchMock.mockImplementation(async () => jsonResponse({ models }));
+    await expect(listModels("llamacpp", "http://localhost:33635")).resolves.toEqual(models);
+    expect(lastCall(fetchMock).url).toBe("/api/llm/models");
     expect(JSON.parse(String(lastCall(fetchMock).init.body))).toEqual({
+      provider: "llamacpp",
       serverUrl: "http://localhost:33635",
     });
   });
@@ -156,7 +162,10 @@ describe("api", () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ error: "The model server did not answer in time.", kind: "timeout" }, 504),
     );
-    await expect(listModels("http://x")).rejects.toMatchObject({ status: 504, kind: "timeout" });
+    await expect(listModels("llamacpp", "http://x")).rejects.toMatchObject({
+      status: 504,
+      kind: "timeout",
+    });
   });
 
   it("gives a generic message when the answer is not JSON", async () => {
@@ -178,6 +187,6 @@ describe("api", () => {
   it("passes an abort through unchanged", async () => {
     const abort = new DOMException("The request was aborted.", "AbortError");
     fetchMock.mockRejectedValue(abort);
-    await expect(listModels("http://x")).rejects.toBe(abort);
+    await expect(listModels("llamacpp", "http://x")).rejects.toBe(abort);
   });
 });

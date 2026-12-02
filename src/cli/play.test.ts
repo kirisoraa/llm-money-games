@@ -10,6 +10,7 @@ import {
   type LlmResult,
   ProviderError,
 } from "../players/llm/provider.js";
+import { listedModels, registryOf } from "../players/llm/__fixtures__/registry.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { RunStore } from "../run/store.js";
 import type { RunSetup } from "../run/types.js";
@@ -102,7 +103,7 @@ function fakeProvider(answer: (call: number, req: LlmRequest) => Promise<LlmResu
       return answer(calls.length, req);
     },
     async listModels() {
-      return ["test-model"];
+      return listedModels("test-model");
     },
   };
   return { provider, calls };
@@ -276,7 +277,7 @@ describe("playRun", () => {
     const lines: string[] = [];
     const outcome = await playRun(request, {
       store,
-      provider,
+      providers: registryOf(provider),
       out: (line) => lines.push(line),
       now: () => NOW,
       signal,
@@ -487,7 +488,7 @@ describe("runCli", () => {
     const code = await runCli([], {
       out: (line) => out.push(line),
       err: (line) => err.push(line),
-      provider: fakeProvider(() => textResult("")).provider,
+      providers: registryOf(fakeProvider(() => textResult("")).provider),
     });
     expect(code).toBe(2);
     expect(err[0]).toMatch(/Give a setup JSON file/);
@@ -500,7 +501,7 @@ describe("runCli", () => {
     const code = await runCli(["--help"], {
       out: (line) => out.push(line),
       err: () => undefined,
-      provider: fakeProvider(() => textResult("")).provider,
+      providers: registryOf(fakeProvider(() => textResult("")).provider),
     });
     expect(code).toBe(0);
     expect(out.join("\n")).toContain("Usage:");
@@ -511,7 +512,7 @@ describe("runCli", () => {
     const code = await runCli(["/no/such/setup.json"], {
       out: () => undefined,
       err: (line) => err.push(line),
-      provider: fakeProvider(() => textResult("")).provider,
+      providers: registryOf(fakeProvider(() => textResult("")).provider),
     });
     expect(code).toBe(2);
     expect(err[0]).toMatch(/Cannot read the setup file "\/no\/such\/setup.json"/);
@@ -524,7 +525,7 @@ describe("runCli", () => {
       const code = await runCli([join(EXAMPLES, "mock-setup.json")], {
         out: (line) => out.push(line),
         err: () => undefined,
-        provider: fakeProvider(() => textResult("")).provider,
+        providers: registryOf(fakeProvider(() => textResult("")).provider),
         store: new RunStore(dir),
         now: () => NOW,
       });

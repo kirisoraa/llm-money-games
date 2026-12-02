@@ -1,8 +1,8 @@
 /**
  * The HTTP API of the run server (see docs/ARCHITECTURE.md, section 1.4). It exposes the runs, their
- * projected views and a server-sent events stream of updates, and it asks llama.cpp for model lists on
- * behalf of the browser. It uses the run controller and the run store, and it never reads run files
- * directly. The app has no authentication, so main.ts binds it to localhost by default.
+ * projected views and a server-sent events stream of updates, and it asks the chat providers for model
+ * lists on behalf of the browser. It uses the run controller and the run store, and it never reads run
+ * files directly. The app has no authentication, so main.ts binds it to localhost by default.
  *
  * Errors are JSON. A request that is not valid gets 400 with a readable message, an unknown run gets
  * 404, a run in the wrong status gets 409, and a failure inside the server gets 500 with a generic
@@ -15,11 +15,13 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { Hono, type Context, type Next } from "hono";
 import { streamSSE } from "hono/streaming";
 import { type Seat, type TurnReply, DEFAULT_LIMITS, seatFromNumber } from "../engine/index.js";
+import { PROVIDER_CATALOG, catalogEntry } from "../players/llm/catalog.js";
 import {
-  type LlmProvider,
   ProviderError,
   type ProviderErrorKind,
+  type ProviderRegistry,
 } from "../players/llm/provider.js";
+import { cleanLlmSettings } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { RunController } from "../run/controller.js";
 import { exportRun, projectRun } from "../run/projection.js";
@@ -41,7 +43,8 @@ import {
 export interface AppDeps {
   controller: RunController;
   store: RunStore;
-  provider: LlmProvider;
+  /** The LLM providers, by id. A model list asks the provider of the request. */
+  providers: ProviderRegistry;
   events: RunEvents;
   /**
    * The folder of the built web files (dist/web in production). When it is set, the files are served
@@ -173,8 +176,14 @@ function parseView(text: string): ViewMode | null {
   return seat === null ? null : { kind: "player", seat };
 }
 
-/** The HTTP status for a provider failure. A time limit is a gateway timeout; the rest are bad gateways. */
+/**
+ * The HTTP status for a provider failure. A missing credential is 401, a time limit is a gateway timeout,
+ * and the rest are bad gateways.
+ */
 function statusOfProviderError(kind: ProviderErrorKind): ContentfulStatusCode {
+  if (kind === "auth") {
+    return 401;
+  }
   return kind === "timeout" ? 504 : 502;
 }
 
@@ -244,14 +253,8 @@ function cleanPlayer(player: PlayerSetup): PlayerSetup {
       return { kind: "human", name: player.name };
     case "mock":
       return { kind: "mock", name: player.name, strategy: player.strategy };
-    case "llm": {
-      const { provider, serverUrl, model, thinking, systemPrompt } = player.llm;
-      return {
-        kind: "llm",
-        name: player.name,
-        llm: { provider, serverUrl, model, thinking, systemPrompt },
-      };
-    }
+    case "llm":
+      return { kind: "llm", name: player.name, llm: cleanLlmSettings(player.llm) };
   }
 }
 
@@ -280,13 +283,13 @@ function cleanSetup(setup: RunSetup): RunSetup {
  */
 export function createServerContext(options: {
   runsDir: string;
-  provider: LlmProvider;
+  providers: ProviderRegistry;
 }): ServerContext {
   const store = new RunStore(options.runsDir);
   const events = new RunEvents();
   const controller = new RunController({
     store,
-    provider: options.provider,
+    providers: options.providers,
     now: () => new Date(),
     onChange: (record) => events.publish(record),
   });
@@ -299,7 +302,7 @@ export function createServerContext(options: {
  * Every request first passes the host, origin, content type and body size checks.
  */
 export function createApp(deps: AppDeps): Hono {
-  const { controller, store, provider, events } = deps;
+  const { controller, store, providers, events } = deps;
   const modelListTimeoutMs = deps.modelListTimeoutMs ?? MODEL_LIST_TIMEOUT_MS;
   const allowedHosts = new Set<string>();
   for (const name of [...LOOPBACK_HOSTS, ...(deps.allowedHosts ?? [])]) {
@@ -482,17 +485,23 @@ export function createApp(deps: AppDeps): Hono {
 
   app.post("/api/llm/models", async (c) => {
     const body = await readBody(c);
+    // A request without a provider asks for llama.cpp, as the first version of this route did.
+    const providerText = body.provider === undefined ? "llamacpp" : body.provider;
+    const entry = typeof providerText === "string" ? catalogEntry(providerText) : null;
+    const provider = entry === null ? null : providers.get(entry.id);
+    if (entry === null || provider === null) {
+      const names = PROVIDER_CATALOG.map((item) => item.id).join(", ");
+      throw badRequest(`The provider must be one of: ${names}.`);
+    }
     const serverUrl = body.serverUrl;
-    if (typeof serverUrl !== "string" || serverUrl.trim() === "") {
+    if (entry.needsServerUrl && (typeof serverUrl !== "string" || serverUrl.trim() === "")) {
       throw badRequest("The server URL must be text, such as http://localhost:33635.");
     }
+    const query = { serverUrl: typeof serverUrl === "string" ? serverUrl : undefined };
     // The call stops at the request's own abort (the client left) or at the time limit, whichever is first.
     const timeout = AbortSignal.timeout(modelListTimeoutMs);
     try {
-      const models = await provider.listModels(
-        serverUrl,
-        AbortSignal.any([c.req.raw.signal, timeout]),
-      );
+      const models = await provider.listModels(query, AbortSignal.any([c.req.raw.signal, timeout]));
       return c.json({ models });
     } catch (error) {
       if (timeout.aborted && !c.req.raw.signal.aborted) {
