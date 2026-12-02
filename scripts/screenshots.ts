@@ -189,6 +189,7 @@ async function main(): Promise<void> {
     host: "127.0.0.1",
     runsDir,
     providers: createProviderRegistry({ credentials: NO_CREDENTIALS }),
+    credentials: NO_CREDENTIALS,
     webDir,
     allowedHosts: [],
   });

@@ -8,8 +8,11 @@ import {
   type LlmResult,
   type ModelInfo,
   ProviderError,
+  type ProviderRegistry,
 } from "../players/llm/provider.js";
 import { listedModels, registryOf } from "../players/llm/__fixtures__/registry.js";
+import { NO_CREDENTIALS } from "../players/llm/registry.js";
+import type { ProviderCatalogEntry, ProviderId } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { createMockPlayer } from "../players/mock.js";
 import { RunController } from "../run/controller.js";
@@ -19,10 +22,12 @@ import {
   MAX_BODY_BYTES,
   MODEL_LIST_TIMEOUT_MS,
   PING_INTERVAL_MS,
+  type ProviderListing,
   RunEvents,
   createApp,
   createServerContext,
 } from "./app.js";
+import { createEnvCredentials } from "./credentials.js";
 import { configFromEnv, startServer } from "./main.js";
 
 const SEED = "server-seed-5521";
@@ -91,6 +96,7 @@ async function harness(options: HarnessOptions = {}) {
     controller,
     store,
     providers: registryOf(provider),
+    credentials: NO_CREDENTIALS,
     events,
     webDir: options.webDir,
     allowedHosts: options.allowedHosts,
@@ -739,6 +745,7 @@ describe("internal errors", () => {
       controller,
       store,
       providers: registryOf(provider),
+      credentials: NO_CREDENTIALS,
       events: new RunEvents(),
     });
     const original = console.error;
@@ -831,6 +838,7 @@ describe("the Host header", () => {
         controller: h.controller,
         store: h.store,
         providers: registryOf(fakeProvider()),
+        credentials: NO_CREDENTIALS,
         events: h.events,
         allowedHosts: ["bad/host"],
       }),
@@ -1025,6 +1033,164 @@ describe("the model list time limit", () => {
   });
 });
 
+/** A catalog entry for the providers route tests. Only the credential matters to the route. */
+function entryOf(
+  id: ProviderId,
+  credential: ProviderCatalogEntry["credential"],
+): ProviderCatalogEntry {
+  return {
+    id,
+    label: id,
+    group: "api",
+    credential,
+    needsServerUrl: false,
+    modelsHaveFreeFlag: false,
+    settings: [],
+  };
+}
+
+/** A registry that holds a fake provider for each of the given ids. */
+function registryWith(...ids: ProviderId[]): ProviderRegistry {
+  return { get: (id) => (ids.includes(id) ? { ...fakeProvider(), id } : null) };
+}
+
+/** A server whose providers route reads the given environment, and lists the given catalog. */
+async function providersServer(options: {
+  providers: ProviderRegistry;
+  env: NodeJS.ProcessEnv;
+  catalog?: ProviderCatalogEntry[];
+}) {
+  const dir = await mkdtemp(join(tmpdir(), "run-providers-"));
+  const { store, events, controller } = createServerContext({
+    runsDir: dir,
+    providers: options.providers,
+  });
+  const app = createApp({
+    controller,
+    store,
+    providers: options.providers,
+    credentials: createEnvCredentials(options.env),
+    catalog: options.catalog,
+    events,
+  });
+  return { app, dir };
+}
+
+describe("the providers route", () => {
+  const PLANTED_KEY = "sk-planted-value-7731";
+
+  it("lists the catalog entries that have a provider, with the status of each key", async () => {
+    const server = await providersServer({
+      providers: registryWith("openrouter", "anthropic"),
+      env: { FAKE_OPENROUTER_API_KEY: PLANTED_KEY },
+      catalog: [
+        entryOf("openrouter", { kind: "env", envVar: "FAKE_OPENROUTER_API_KEY" }),
+        entryOf("openai", { kind: "env", envVar: "FAKE_OPENAI_API_KEY" }),
+        entryOf("anthropic", { kind: "env", envVar: "FAKE_ANTHROPIC_API_KEY" }),
+      ],
+    });
+    try {
+      const res = await server.app.request("/api/providers");
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { providers: ProviderListing[] };
+      expect(body.providers.map((item) => item.id)).toEqual(["openrouter", "anthropic"]);
+      expect(body.providers[0]?.status).toEqual({
+        ready: true,
+        detail: "FAKE_OPENROUTER_API_KEY is set",
+      });
+      expect(body.providers[1]?.status).toEqual({
+        ready: false,
+        detail: "Set FAKE_ANTHROPIC_API_KEY in .env",
+      });
+      expect(body.providers[0]?.credential).toEqual({
+        kind: "env",
+        envVar: "FAKE_OPENROUTER_API_KEY",
+      });
+    } finally {
+      await rm(server.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never sends a planted key value, even when the key has spaces around it", async () => {
+    const server = await providersServer({
+      providers: registryWith("openrouter"),
+      env: { FAKE_OPENROUTER_API_KEY: `  ${PLANTED_KEY}  ` },
+      catalog: [entryOf("openrouter", { kind: "env", envVar: "FAKE_OPENROUTER_API_KEY" })],
+    });
+    try {
+      const res = await server.app.request("/api/providers");
+      const text = await res.text();
+      expect(text).toContain("FAKE_OPENROUTER_API_KEY is set");
+      expect(text).not.toContain(PLANTED_KEY);
+    } finally {
+      await rm(server.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("treats a blank key as not set", async () => {
+    const server = await providersServer({
+      providers: registryWith("openrouter"),
+      env: { FAKE_OPENROUTER_API_KEY: "   " },
+      catalog: [entryOf("openrouter", { kind: "env", envVar: "FAKE_OPENROUTER_API_KEY" })],
+    });
+    try {
+      const body = (await (await server.app.request("/api/providers")).json()) as {
+        providers: ProviderListing[];
+      };
+      expect(body.providers[0]?.status.ready).toBe(false);
+    } finally {
+      await rm(server.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("shows a sign-in as not signed in, and a provider with no credential as ready", async () => {
+    const server = await providersServer({
+      providers: registryWith("codex-subscription", "llamacpp"),
+      env: {},
+      catalog: [
+        entryOf("codex-subscription", { kind: "sign-in", vendor: "codex" }),
+        entryOf("llamacpp", { kind: "none" }),
+      ],
+    });
+    try {
+      const body = (await (await server.app.request("/api/providers")).json()) as {
+        providers: ProviderListing[];
+      };
+      expect(body.providers.map((item) => item.status)).toEqual([
+        { ready: false, detail: "Not signed in" },
+        { ready: true, detail: "No key is needed." },
+      ]);
+    } finally {
+      await rm(server.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lists llama.cpp, ready, from the built-in catalog", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "run-providers-"));
+    try {
+      const { store, events, controller } = createServerContext({
+        runsDir: dir,
+        providers: registryOf(fakeProvider()),
+      });
+      const app = createApp({
+        controller,
+        store,
+        providers: registryOf(fakeProvider()),
+        credentials: NO_CREDENTIALS,
+        events,
+      });
+      const body = (await (await app.request("/api/providers")).json()) as {
+        providers: ProviderListing[];
+      };
+      expect(body.providers.map((item) => [item.id, item.status.ready])).toEqual([
+        ["llamacpp", true],
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the server started by main.ts", () => {
   it("starts on a free port and answers the health check", async () => {
     const dir = await mkdtemp(join(tmpdir(), "run-main-"));
@@ -1033,6 +1199,7 @@ describe("the server started by main.ts", () => {
       host: "127.0.0.1",
       runsDir: dir,
       providers: registryOf(fakeProvider()),
+      credentials: NO_CREDENTIALS,
     });
     try {
       expect(running.port).toBeGreaterThan(0);

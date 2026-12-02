@@ -1,8 +1,9 @@
 /**
  * The HTTP API of the run server (see docs/ARCHITECTURE.md, section 1.4). It exposes the runs, their
- * projected views and a server-sent events stream of updates, and it asks the chat providers for model
- * lists on behalf of the browser. It uses the run controller and the run store, and it never reads run
- * files directly. The app has no authentication, so main.ts binds it to localhost by default.
+ * projected views and a server-sent events stream of updates, it asks the chat providers for model
+ * lists on behalf of the browser, and it tells the browser which providers are ready to use. It uses the
+ * run controller and the run store, and it never reads run files directly. The app has no authentication,
+ * so main.ts binds it to localhost by default.
  *
  * Errors are JSON. A request that is not valid gets 400 with a readable message, an unknown run gets
  * 404, a run in the wrong status gets 409, and a failure inside the server gets 500 with a generic
@@ -17,11 +18,12 @@ import { streamSSE } from "hono/streaming";
 import { type Seat, type TurnReply, DEFAULT_LIMITS, seatFromNumber } from "../engine/index.js";
 import { PROVIDER_CATALOG, catalogEntry } from "../players/llm/catalog.js";
 import {
+  type CredentialSource,
   ProviderError,
   type ProviderErrorKind,
   type ProviderRegistry,
 } from "../players/llm/provider.js";
-import { cleanLlmSettings } from "../players/llm/settings.js";
+import { type ProviderCatalogEntry, cleanLlmSettings } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { RunController } from "../run/controller.js";
 import { exportRun, projectRun } from "../run/projection.js";
@@ -45,6 +47,13 @@ export interface AppDeps {
   store: RunStore;
   /** The LLM providers, by id. A model list asks the provider of the request. */
   providers: ProviderRegistry;
+  /** Where the providers route finds out whether an API key is set. It never sends a key value. */
+  credentials: CredentialSource;
+  /**
+   * The provider catalog that the providers route lists. It defaults to PROVIDER_CATALOG, and tests pass
+   * their own entries.
+   */
+  catalog?: readonly ProviderCatalogEntry[];
   events: RunEvents;
   /**
    * The folder of the built web files (dist/web in production). When it is set, the files are served
@@ -72,6 +81,15 @@ export interface RunUpdate {
   revision: number;
   status: RunStatus;
 }
+
+/** Whether a provider can be used now, and a short text that says why. The text never holds a key value. */
+export interface ProviderStatus {
+  ready: boolean;
+  detail: string;
+}
+
+/** A provider of the catalog, with its status. One entry of the providers route. */
+export type ProviderListing = ProviderCatalogEntry & { status: ProviderStatus };
 
 /** The control actions that the control route accepts. */
 export type ControlAction = "start" | "pause" | "resume" | "retry" | "stop";
@@ -164,6 +182,29 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
     throw badRequest("The request body must be a JSON object.");
   }
   return body;
+}
+
+/**
+ * The status of a catalog entry. A provider with no credential is ready. An environment variable is ready
+ * when a key is set, and the text names the variable and never the key. A sign-in is not set up in this
+ * version.
+ */
+function providerStatus(
+  entry: ProviderCatalogEntry,
+  credentials: CredentialSource,
+): ProviderStatus {
+  switch (entry.credential.kind) {
+    case "none":
+      return { ready: true, detail: "No key is needed." };
+    case "env": {
+      const { envVar } = entry.credential;
+      return credentials.apiKey(envVar) === null
+        ? { ready: false, detail: `Set ${envVar} in .env` }
+        : { ready: true, detail: `${envVar} is set` };
+    }
+    case "sign-in":
+      return { ready: false, detail: "Not signed in" };
+  }
 }
 
 /** The view that a view query names: `spectator`, or `seat-1` to `seat-5`. Null for anything else. */
@@ -297,12 +338,13 @@ export function createServerContext(options: {
 }
 
 /**
- * Builds the HTTP app. The routes are in the order of the API: health and defaults, the run list and
- * creation, one run's view and control, the human turns, the export, the model list and the events.
+ * Builds the HTTP app. The routes are in the order of the API: health and defaults, the providers, the run
+ * list and creation, one run's view and control, the human turns, the export, the model list and the events.
  * Every request first passes the host, origin, content type and body size checks.
  */
 export function createApp(deps: AppDeps): Hono {
-  const { controller, store, providers, events } = deps;
+  const { controller, store, providers, credentials, events } = deps;
+  const catalog = deps.catalog ?? PROVIDER_CATALOG;
   const modelListTimeoutMs = deps.modelListTimeoutMs ?? MODEL_LIST_TIMEOUT_MS;
   const allowedHosts = new Set<string>();
   for (const name of [...LOOPBACK_HOSTS, ...(deps.allowedHosts ?? [])]) {
@@ -385,6 +427,14 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/defaults", (c) =>
     c.json({ DEFAULT_SYSTEM_PROMPT, DEFAULT_LIMITS: structuredClone(DEFAULT_LIMITS) }),
   );
+
+  // Only the catalog entries that have a registered provider are listed. The status never holds a key.
+  app.get("/api/providers", (c) => {
+    const providersListed: ProviderListing[] = catalog
+      .filter((entry) => providers.get(entry.id) !== null)
+      .map((entry) => ({ ...entry, status: providerStatus(entry, credentials) }));
+    return c.json({ providers: providersListed });
+  });
 
   app.get("/api/runs", async (c) => c.json({ runs: await store.list() }));
 

@@ -33,9 +33,11 @@ import {
   seatNumber,
 } from "../engine/index.js";
 import type { ProviderRegistry } from "../players/llm/provider.js";
-import { NO_CREDENTIALS, createProviderRegistry } from "../players/llm/registry.js";
+import { createProviderRegistry } from "../players/llm/registry.js";
 import { cleanLlmSettings } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
+import { createEnvCredentials } from "../server/credentials.js";
+import { loadDotEnv } from "../server/env.js";
 import { RunController } from "../run/controller.js";
 import { RunStore, createRunId } from "../run/store.js";
 import {
@@ -616,6 +618,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
 }
 
 async function main(): Promise<void> {
+  loadDotEnv();
   const interrupt = new AbortController();
   const stop = (): void => interrupt.abort();
   process.once("SIGINT", stop);
@@ -623,7 +626,7 @@ async function main(): Promise<void> {
   process.exitCode = await runCli(process.argv.slice(2), {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-    providers: createProviderRegistry({ credentials: NO_CREDENTIALS }),
+    providers: createProviderRegistry({ credentials: createEnvCredentials(process.env) }),
     signal: interrupt.signal,
   });
 }

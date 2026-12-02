@@ -77,6 +77,9 @@ The server reads these environment variables:
 - `HOST`: the address to listen on, 127.0.0.1 by default.
 - `RUNS_DIR`: the folder for the runs, `runs` by default.
 - `ALLOWED_HOSTS`: comma-separated host names, besides `localhost`, `127.0.0.1`, `[::1]` and `HOST`, that the `Host` header may name.
+- `ENV_FILE`: the settings file that the server and `npm run play` load at start, `.env` by default. A variable that is already set in the environment keeps its value, and a missing file is not an error.
+
+To set API keys, copy `.env.example` to `.env` and fill in the keys. The `.env` file is ignored by git. The names are `OPENROUTER_API_KEY`, `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
 
 The Vite dev proxy targets port 8787 (see `vite.config.ts`). If you change `PORT`, change the proxy target too.
 
