@@ -4,17 +4,21 @@ This document describes how the code is split into layers and how a run is kept 
 
 ## 1. Layers
 
-The source code lives in five layers under `src/`. Imports point downward only: a layer may import the layers below it, never the layers above it. ESLint enforces the boundaries for the engine, the players layer and the web layer (see `eslint.config.js`). The web layer may import the types of the run layer, but not its values.
+The main application layers live under `src/`. Imports follow dependencies toward the engine; the server and headless CLI also compose the provider and auth services. ESLint enforces the boundaries for the engine, the players layer and the web layer (see `eslint.config.js`). The web layer may import the types of the run layer, but not its values.
 
 1.1 `src/engine` holds the pure rules and state of the game. It has no I/O: no `node:*` built-ins, no file system, no network and no clock. It imports nothing from the other layers.
 
-1.2 `src/players` holds the ways a seat gets its choices. It contains mock strategies, the LLM prompt protocol (which builds each player's prompt from that player's view and parses the reply), and the llama.cpp provider that calls a local model. It may use `src/engine` but not `src/run`, `src/server` or `src/web`.
+1.2 `src/players` holds the ways a seat gets its choices. It contains mock strategies, the LLM prompt protocol (which builds each player's prompt from that player's view and parses the reply), and the LLM providers. `src/players/llm/catalog.ts` describes providers, their credential requirements, model-list capabilities and settings for setup and validation. `registry.ts` maps provider IDs to implementations. The run controller and the model-list API use that registry to select a provider. It may use `src/engine` but not `src/run`, `src/server` or `src/web`.
 
 1.3 `src/run` holds the run record, the turn controller and persistence. The run record is the saved state of one run. The turn controller drives discussions, turns, retries and pauses, and asks the players layer for replies. It uses `src/engine` and `src/players`.
 
 1.4 `src/server` holds the HTTP API and the server-sent events stream. It exposes runs and their projected views to clients. It uses `src/run`.
 
 1.5 `src/web` holds the React UI. It talks to `src/server` over HTTP and server-sent events and never reads run files or engine state directly.
+
+1.6 `src/auth` handles subscription OAuth sign-in flows, the loopback callback, token refresh and the local auth store. The server uses it to expose sign-in actions and status to the Setup tab; the CLI can use saved sign-ins without handling the browser flow.
+
+1.7 Providers receive a `CredentialSource` rather than reading the environment or auth file themselves. The server and CLI load `.env` (or `ENV_FILE`) at startup without overriding existing environment variables. `createEnvCredentials` resolves API keys from the environment and uses the auth store for subscription tokens. The browser receives readiness and sign-in status, not credentials. See [Providers](PROVIDERS.md) for the provider contract.
 
 ## 2. Determinism
 
@@ -33,6 +37,8 @@ The source code lives in five layers under `src/`. Imports point downward only: 
 3.2 A stopped run can resume from its last saved record. Resuming continues from the saved state, so a run that paused for the user (see RULES.md, section 11) continues from the same point.
 
 3.3 Because the record holds the full game state, including the seeded generator state, a resumed run follows the same path as an uninterrupted run with the same seed and replies.
+
+3.4 API keys and subscription tokens are never stored in run records or JSON exports. They are resolved at call time. API keys remain in the environment or its settings file, and subscription credentials are stored separately in the local auth file.
 
 ## 4. Visibility
 

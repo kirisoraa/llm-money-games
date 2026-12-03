@@ -1,6 +1,15 @@
 # Providers
 
-This document describes the LLM chat providers that the players layer uses (see ARCHITECTURE.md, section 1.2). The contract is in `src/players/llm/provider.ts`, the llama.cpp provider is in `src/players/llm/llamacpp.ts` and the OpenRouter provider is in `src/players/llm/openrouter.ts` (section 8). These providers, OpenAI (section 9) and Anthropic (section 10) share the HTTP transport in `src/players/llm/http.ts`. The provider sends one seat's messages (built by `messages.ts`) with the reply schema (from `schema.ts`), and the reply is checked by `parse.ts`.
+The players layer builds a seat's messages and reply schema, sends them through the selected provider, and checks the reply with `parse.ts`. The provider contract is in `src/players/llm/provider.ts`. Providers share transport helpers in `http.ts`.
+
+| Provider                          | Credential           | Structured output method                              | Thinking fields (when not default)                                             | Verification                                                     |
+| --------------------------------- | -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| llama.cpp                         | None                 | `response_format` JSON Schema, `strict: true`         | `chat_template_kwargs.enable_thinking`, `reasoning_budget_tokens`              | Live local server ([sections 4–5](#4-verified-server-behaviour)) |
+| OpenRouter                        | `OPENROUTER_API_KEY` | `response_format` JSON Schema, `strict: true`         | `reasoning.effort`                                                             | Live free models only ([section 8](#8-openrouter))               |
+| OpenAI API                        | `OPENAI_API_KEY`     | `text.format` JSON Schema, `strict: false`            | `reasoning.effort`, `reasoning.summary: "auto"`                                | Hand-written response fixtures only                              |
+| Anthropic API                     | `ANTHROPIC_API_KEY`  | JSON instructions in the prompt; no API output schema | `thinking.type`, `thinking.budget_tokens` when enabled, `output_config.effort` | Hand-written response fixtures only                              |
+| Codex (ChatGPT subscription)      | Codex sign-in        | `text.format` JSON Schema, `strict: false`, streamed  | `reasoning.effort`, `reasoning.summary: "auto"`                                | Hand-written SSE response fixtures only                          |
+| Claude Code (Claude subscription) | Claude sign-in       | JSON instructions in the prompt; no API output schema | `thinking.type`, `thinking.budget_tokens` when enabled, `output_config.effort` | Hand-written response fixtures only                              |
 
 ## 1. The contract
 
@@ -17,7 +26,7 @@ This document describes the LLM chat providers that the players layer uses (see 
 - `timeout`: the call ran past its time limit. The default limit is 600 seconds.
 - `aborted`: the caller cancelled the call through its signal. A caller's cancel and a time limit are told apart, so a timeout is never reported as an abort.
 - `bad-response`: the server answered 2xx, but the body is not JSON or does not have the shape the provider expects.
-- `auth`: a credential is missing, such as an API key that is not set, a sign-in that does not exist, or a token that could not be renewed. llama.cpp never sends this kind. OpenRouter sends it for a missing key and for an HTTP 401 or 403 answer (section 8.6).
+- `auth`: a credential is missing, such as an API key that is not set, a sign-in that does not exist, or a token that could not be renewed. llama.cpp never sends this kind. OpenRouter, OpenAI API and Anthropic API report it for missing required keys and HTTP 401 or 403. Codex and Claude Code report it for missing, unrenewable or rejected sign-ins (HTTP 401 or 403).
 
 The shared HTTP transport retries 429, 502, 503 and 504 chat responses up to three times. Model listing does not retry. It uses `Retry-After` (seconds or an HTTP date), capped at 60 seconds, or waits 2, 4 and 8 seconds if the header is absent or invalid. A 429 with a body that indicates exhausted quota or credits (such as `insufficient_quota`) is not retried. The call timeout covers all attempts and waits, and cancellation stops a pending wait immediately. A timeout during a retry wait names the HTTP status that triggered the wait.
 
@@ -89,9 +98,9 @@ Results on the development server (run on the current branch):
 
 The smoke test uses a 300-second time limit for the chat call, and a 15-second limit for listing the models.
 
-## 6. Gaps
+## 6. llama.cpp gaps
 
-- Streaming, other providers and `max_tokens` are outside the scope of this ticket.
+- The llama.cpp provider does not stream or set `max_tokens`.
 - The timeouts, aborts and the `bad-response` kind are tested with a mocked `fetch` only. The real server was not stopped mid-call.
 - The structured output check with thinking used a handful of prompts, not a full game. Replies that fail `parseReply` are not counted in the smoke runs above; they would be reported as rejected.
 
@@ -105,7 +114,7 @@ This section describes the parts that every provider shares: the catalog, the se
 
 7.3 **The registry.** `createProviderRegistry({ credentials, fetch? })` in `registry.ts` holds the providers by id. `get(id)` returns the provider, or null for an id with no provider. This version registers llama.cpp, OpenRouter, OpenAI, Anthropic, Codex, and Claude Code. The run controller looks up the provider of each LLM seat. A seat whose provider is missing gets a provider failure with the message `No provider is set up for "<id>" on this server.`, and no call is made. The model list route uses the same registry.
 
-7.4 **The credentials.** A provider never reads credentials from the environment itself. It asks a `CredentialSource` (in `provider.ts`) for an API key by variable name, or for a subscription token for `codex` or `claude`. The server and the command-line runner use `createEnvCredentials` (in `src/server/credentials.ts`), which reads the keys from the process environment. Both load the settings file first: `ENV_FILE` names it, and `.env` is the default. `loadDotEnv` (in `src/server/env.ts`) keeps every variable that the environment already sets, and a missing file is not an error. A key that is unset or only spaces counts as missing. A missing subscription sign-in is reported as an `auth` error. `NO_CREDENTIALS` finds no key and refuses every token. The screenshot tool uses it, because it calls no provider. The model list route answers an `auth` error with HTTP 401 and the kind `auth`. `GET /api/providers` lists each catalog entry that has a registered provider, with `status: { ready, detail }`. For an environment key, the detail names the variable and never the value. A subscription shows whether it is signed in, and a provider with no credential is ready. No key value is sent to the browser.
+7.4 **The credentials.** A provider never reads credentials from the environment itself. It asks a `CredentialSource` (in `provider.ts`) for an API key by variable name, or for a subscription token for `codex` or `claude`. The server and the command-line runner use `createEnvCredentials` (in `src/server/credentials.ts`), which reads the keys from the process environment. Both load the settings file first: `ENV_FILE` names it, and `.env` is the default. `loadDotEnv` (in `src/server/env.ts`) keeps every variable that the environment already sets, and a missing file is not an error. A key that is unset or only spaces counts as missing. Subscription tokens come from the local auth store, with refresh when needed. The default path is `~/.config/llm-money-games/auth.json` (under `$XDG_CONFIG_HOME` if set), overridden by `LLM_MONEY_GAMES_AUTH_FILE`. A missing subscription sign-in is reported as an `auth` error. `NO_CREDENTIALS` finds no key and refuses every token. The screenshot tool uses it, because it calls no provider. The model list route answers an `auth` error with HTTP 401 and the kind `auth`. `GET /api/providers` lists each catalog entry that has a registered provider, with `status: { ready, detail }`. For an environment key, the detail names the variable and never the value. A subscription shows whether it is signed in, and a provider with no credential is ready. No key value is sent to the browser.
 
 7.5 **The model list.** `POST /api/llm/models` takes `{ provider?, serverUrl? }`. A missing provider means llama.cpp. An unknown provider gets 400, and so does a provider that needs a server address when none is given. The answer is `{ models: [{ id, label, free }] }`.
 
@@ -137,7 +146,7 @@ The OpenRouter provider is in `src/players/llm/openrouter.ts`. Its id is `openro
 
 8.7 **The model list.** Each model has its `id`, and its label is its `name` (the id when there is no name). `free` is true when `pricing.prompt` and `pricing.completion` are both zero, as a number or as text. It is false when a price is another number, and null when a price is missing or is not a number. The list is sorted by label. The server address is not used.
 
-8.8 **Setup and the smoke run.** The setup form only creates llama.cpp seats in this version. An OpenRouter seat is set up with a setup file, such as `examples/openrouter-setup.json`, which uses the `liquid/lfm-3-1.7b:free` model. `npm run smoke:openrouter` loads the settings file (section 7.4), lists the models, and picks a free model. `OPENROUTER_MODEL` names the model, and it must be marked free in the list, so that the smoke cannot spend money. Without it, the first free model is used, with an id that ends in `:free` preferred. The smoke then sends one Game 1 pre-choice request for Seat 1 and prints the parse result and the reasoning length. The key is passed on the command line, for example `OPENROUTER_API_KEY="$(...)" npm run smoke:openrouter`.
+8.8 **Setup and the smoke run.** Select OpenRouter in Setup or use a setup file such as `examples/openrouter-setup.json`, which uses `liquid/lfm-3-1.7b:free`. In Setup, **Free models only** filters model suggestions by default; it does not restrict manually entered IDs. `npm run smoke:openrouter` loads the settings file (section 7.4), lists the models, and picks a free model. `OPENROUTER_MODEL` names the model, and it must be marked free in the list, so that the smoke cannot spend money. Without it, the first free model is used, with an id that ends in `:free` preferred. The smoke then sends one Game 1 pre-choice request for Seat 1 and prints the parse result and the reasoning length. The key is passed on the command line, for example `OPENROUTER_API_KEY="$(...)" npm run smoke:openrouter`.
 
 8.9 **Observed behaviour of the free models.** These checks were made on 2026-12-02 with a test key, and only free models were called. The count of 51 real calls includes the rate-limited ones. The provider's answers did vary between calls, so the figures are for these runs only.
 
@@ -158,11 +167,13 @@ The OpenRouter provider is in `src/players/llm/openrouter.ts`. Its id is `openro
 
 ## 9. OpenAI API (Codex and GPT models)
 
-Set `OPENAI_API_KEY` in `.env` and use a setup file with `provider` set to `openai` for the seat. The Setup form will get this provider in a later change. Both chat and model listing require the key, sent as a bearer token. Chat sends a non-streaming `POST https://api.openai.com/v1/responses`; model listing sends `GET https://api.openai.com/v1/models`. `OPENAI_BASE_URL` can replace `https://api.openai.com/v1` (include `/v1` if your endpoint requires it). Only point it at an endpoint you trust with your API key.
+Set `OPENAI_API_KEY` in `.env` and choose OpenAI API in Setup, or set the seat’s provider to `openai` in a setup file. Both chat and model listing require the key, sent as a bearer token. Chat sends a non-streaming `POST https://api.openai.com/v1/responses`; model listing sends `GET https://api.openai.com/v1/models`. `OPENAI_BASE_URL` can replace `https://api.openai.com/v1` (include `/v1` if your endpoint requires it). Only point it at an endpoint you trust with your API key.
 
 The request sends `store: false` and uses the `turn_reply` JSON schema under `text.format` with `strict: false`. System messages become `developer` messages; user and assistant roles are unchanged. The default reasoning effort sends no `reasoning` field. `none`, `minimal`, `low`, `medium`, `high` and `xhigh` send `reasoning: { effort, summary: "auto" }`. The provider concatenates output text parts, collects reasoning summaries when present, and reads the response status and input/output token counts.
 
 The model list returns all IDs sorted, without filtering for Responses API compatibility. Each label is the ID, and `free` is null. HTTP 401 and 403 are reported as `auth` errors without the response body. Other HTTP failures follow section 1.4; error messages do not include the key.
+
+Known limitation: a successful HTTP response with an embedded Responses API `error.message` is reported as a generic `bad-response`; the embedded message is not surfaced.
 
 This provider is tested only against hand-written response fixtures with mocked fetch. No live OpenAI API calls were made. It does not support Codex subscription sign-in.
 
@@ -174,7 +185,7 @@ System messages become top-level `system` text blocks. Adjacent turns with the s
 
 The provider collects text and thinking blocks separately and reads `stop_reason` and input/output token counts. HTTP 401 and 403 are `auth` errors. Other failures follow section 1.4; model listings are not retried and error messages redact the key.
 
-This provider is tested only against recorded response fixtures with mocked fetch. No live Anthropic API calls were made. For Claude subscription sign-in, see section 12.
+This provider is tested only against hand-written response fixtures with mocked fetch. No live Anthropic API calls were made. For Claude subscription sign-in, see section 12.
 
 ## 11. Codex (ChatGPT subscription)
 
@@ -182,10 +193,10 @@ Sign in to Codex in the Setup tab. This provider uses the private Codex backend 
 
 Model selection uses `GET /backend-api/codex/models?client_version=0.173.0`. The [official Codex model client](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/codex-api/src/endpoint/models.rs) defines the request and the [protocol types](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/protocol/src/openai_models.rs) define the `models` array, `slug`, `display_name`, and `visibility`. Hidden and unlisted models are skipped. If the fetch fails, Setup falls back to free-text model entry; there is no built-in catalog.
 
-**Not verified against the real service.** The tests use offline SSE fixtures and mocked fetch. The private backend can change independently of this project.
+**Not verified against the real service.** The tests use hand-written SSE fixtures and mocked fetch. The private backend can change independently of this project.
 
 ## 12. Claude Code (Claude subscription)
 
 Sign in to Claude in the Setup tab. This provider uses the Anthropic Messages API with the subscription access token and adds the Claude Code identity before the game's system prompt at request time. That identity is not saved in attempt messages. It uses the same thinking and effort settings as the Anthropic API provider. If the model list endpoint rejects the subscription token, Setup falls back to free-text model entry.
 
-**Not verified against the real service.** Tests use mocked fetch only. Anthropic's terms limit subscription sign-ins to its own apps. This mechanism imitates Claude Code as pi does, so your account may be flagged.
+**Not verified against the real service.** Tests use hand-written response fixtures and mocked fetch. Anthropic's terms limit subscription sign-ins to its own apps. This mechanism imitates Claude Code as pi does, so your account may be flagged.

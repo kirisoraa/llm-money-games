@@ -6,7 +6,7 @@ Source video: https://www.youtube.com/watch?v=FJSI7QTAt_o
 
 Status: in development
 
-Requires Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, and a llama.cpp server for LLM players (see [Requirements](#requirements)).
+Requires Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`. LLM players also need access to their selected provider (see [Providers and credentials](#providers-and-credentials)).
 
 Licensed under the [MIT License](LICENSE).
 
@@ -14,7 +14,7 @@ Licensed under the [MIT License](LICENSE).
 
 Five seats play five games in one run. Each seat is filled by one of three kinds of player:
 
-- an LLM, called through a llama.cpp server;
+- an LLM, called through a local, API-key or subscription provider;
 - a person, who answers in the web app;
 - a mock player with a fixed strategy, which needs no model and is useful for tests.
 
@@ -44,7 +44,7 @@ Where the original project brief differs from the video, the video wins. Those d
 
 - Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`. This is the intersection of the engine ranges of the locked dependencies. jsdom 31 and its dependency w3c-xmlserializer need `^22.22.2 || ^24.15.0 || >=26.0.0`, and undici needs `>=22.19.0`. CI runs on Node 24.
 - npm, which comes with Node.js.
-- A llama.cpp server for LLM seats. It must serve the chat endpoint `/v1/chat/completions` and the model list `/v1/models`. Mock and human seats need no server.
+- For llama.cpp seats only: a llama.cpp server with `/v1/chat/completions` and `/v1/models`. Mock and human seats need no model server.
 - For the screenshot tool only: a Chromium browser (see [Screenshots](#screenshots)).
 
 ## Install and run
@@ -79,9 +79,19 @@ The server reads these environment variables:
 - `ALLOWED_HOSTS`: comma-separated host names, besides `localhost`, `127.0.0.1`, `[::1]` and `HOST`, that the `Host` header may name.
 - `ENV_FILE`: the settings file that the server and `npm run play` load at start, `.env` by default. A variable that is already set in the environment keeps its value, and a missing file is not an error.
 
-To set API keys, copy `.env.example` to `.env` and fill in the keys. The `.env` file is ignored by git. The names are `OPENROUTER_API_KEY`, `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
-
 The Vite dev proxy targets port 8787 (see `vite.config.ts`). If you change `PORT`, change the proxy target too.
+
+## Providers and credentials
+
+Choose an LLM provider for each seat in the Setup tab:
+
+- **Local:** llama.cpp uses a server URL and needs no API key.
+- **API keys:** OpenRouter (`OPENROUTER_API_KEY`), OpenAI API (`OPENAI_API_KEY`) and Anthropic API (`ANTHROPIC_API_KEY`). Copy `.env.example` to `.env` and fill in only the keys you need. Git ignores `.env`. The server and the headless CLI load `.env` at startup by default; existing environment variables take precedence.
+- **Subscriptions:** Codex (ChatGPT subscription) and Claude Code (Claude subscription). In the Setup tab's Subscriptions section, choose **Sign in** for the vendor and complete authorization in your browser. The server and CLI use the same local auth file, `~/.config/llm-money-games/auth.json` by default (under `$XDG_CONFIG_HOME` if set). Set `LLM_MONEY_GAMES_AUTH_FILE` to override the path. Check your vendor's terms before signing in: subscription access from this third-party app may not be permitted and could put your account at risk.
+
+For OpenRouter, **Load models** suggests only free models by default. Uncheck **Free models only** to see the full list. The filter does not restrict manually entered model IDs. Use `npm run smoke:openrouter` with an OpenRouter key to test one request; the smoke script refuses to call a model that is not marked free.
+
+Only llama.cpp and OpenRouter free models have been tested against real services. OpenAI API, Anthropic API, Codex subscription and Claude subscription have been tested only with hand-written response fixtures and mocked HTTP. See [Providers](docs/PROVIDERS.md) for request details and verification limits.
 
 ## Starting llama.cpp
 
@@ -101,7 +111,7 @@ llama-server --jinja -m /path/to/model.gguf --alias my-model --ctx-size 65536 --
 Create a run in the Setup tab with the button "Create and start the run". The setup has these options. The defaults are in brackets.
 
 - **Players.** Each seat has a name (Ann, Ben, Cy, Dee and Eve) and a kind:
-  - LLM (llama.cpp), with the server URL (`http://localhost:33635`), the model id, the thinking level (Default, Off, Low, Medium or High; Default sends no thinking settings) and the system prompt, which starts with the default prompt and can be edited.
+  - LLM, with a provider, model ID, provider-specific settings and an editable system prompt. The default provider is llama.cpp, with server URL `http://localhost:33635` and thinking levels Default, Off, Low, Medium and High. Default sends no thinking settings.
   - Human, who answers in the web app.
   - Mock, with the strategy Random, Cooperative or Greedy (see [Mock players](#mock-players)).
 - **View.** Spectator, which shows everything, or the player view of one seat [Spectator].
@@ -230,14 +240,15 @@ The screenshots need a Chromium browser. The tool uses the browser named by `PLA
 ## Project layout
 
 - `src/engine`: the pure rules and state of the game. It has no I/O.
-- `src/players`: mock strategies, the LLM prompt protocol and the llama.cpp and OpenRouter providers.
+- `src/players`: mock strategies, the LLM prompt protocol and the LLM providers.
+- `src/auth`: subscription sign-in, token refresh and credential storage.
 - `src/run`: the run record, the turn controller and the run store.
 - `src/server`: the HTTP API and the server-sent events stream, built with Hono.
 - `src/web`: the React web app.
 - `src/cli`: the headless runner (`npm run play`).
 - `scripts`: the fixture writer, the screenshot tool and the llama.cpp smoke test.
 - `docs`: the rules (`RULES.md`), the architecture (`ARCHITECTURE.md`), the design (`DESIGN.md`) and the providers (`PROVIDERS.md`).
-- `examples`: two setup files for the headless runner.
+- `examples`: three setup files for the headless runner.
 
 The layers import downward only. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes them. For how to contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
