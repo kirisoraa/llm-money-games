@@ -91,7 +91,7 @@ export default tseslint.config(
       },
     ],
   }),
-  ...topLevelBoundary("src/players", ["run", "server", "web"], {}),
+  ...topLevelBoundary("src/players", ["auth", "run", "server", "web"], {}),
   ...topLevelBoundary("src/web", ["run", "server", "players"], { allowTypeImports: true }),
   eslintConfigPrettier,
 );

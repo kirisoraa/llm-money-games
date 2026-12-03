@@ -11,6 +11,7 @@
   },
   "include": [
     "src/engine/**/*.ts",
+    "src/auth/**/*.ts",
     "src/players/**/*.ts",
     "src/run/**/*.ts",
     "src/server/**/*.ts",
