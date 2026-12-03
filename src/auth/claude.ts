@@ -1,4 +1,4 @@
-import { readTokenResponse } from "./tokenResponse.js";
+import { fetchTokenResponse, readTokenResponse } from "./tokenResponse.js";
 
 const CLIENT_ID = atob("OWQxYzI1MGEtZTYxYi00NGQ5LTg4ZWQtNTk0NGQxOTYyZjVl");
 export const CLAUDE_PORT = 53692;
@@ -25,15 +25,18 @@ export function claudeAuthorizeUrl(
 }
 
 async function requestToken(fields: Record<string, string>, signal?: AbortSignal, fetcher = fetch) {
-  const timeout = AbortSignal.timeout(30_000);
-  const response = await fetcher("https://platform.claude.com/v1/oauth/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ client_id: CLIENT_ID, ...fields }),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    redirect: "error",
-  });
-  return readTokenResponse(response, Date.now(), 300_000);
+  const { response, signal: requestSignal } = await fetchTokenResponse(
+    fetcher,
+    "https://platform.claude.com/v1/oauth/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ client_id: CLIENT_ID, ...fields }),
+      signal,
+      redirect: "error",
+    },
+  );
+  return readTokenResponse(response, Date.now(), requestSignal, 300_000);
 }
 
 export function exchangeClaude(

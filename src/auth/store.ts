@@ -22,7 +22,19 @@ type AuthFile = { version: 1 } & Partial<Credentials>;
 type Token = Awaited<ReturnType<CredentialSource["subscriptionToken"]>>;
 type VendorStatus = { signedIn: boolean; expires: number | null; error: string | null };
 const DAMAGED = "The subscription auth file is damaged. Sign in again in the Setup tab.";
+const LOAD_ERROR = Symbol("auth file load error");
 let loggedDamage = false;
+
+export class AuthFileWriteError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `The auth file could not be written: ${cause instanceof Error ? cause.message : String(cause)}`,
+      {
+        cause,
+      },
+    );
+  }
+}
 
 function waitFor<T>(
   promise: Promise<T>,
@@ -79,13 +91,16 @@ export class AuthStore {
 
   constructor(private readonly path = defaultPath()) {}
 
-  private load(): AuthFile | null | "damaged" {
+  private load(): AuthFile | null | { [LOAD_ERROR]: string; readError?: AuthFileWriteError } {
     let text: string;
     try {
       text = readFileSync(this.path, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
+      return {
+        [LOAD_ERROR]: `${DAMAGED} ${error instanceof Error ? error.message : String(error)}`,
+        readError: new AuthFileWriteError(error),
+      };
     }
     try {
       const value: unknown = JSON.parse(text);
@@ -97,7 +112,7 @@ export class AuthStore {
       loggedDamage = true;
       console.error(DAMAGED);
     }
-    return "damaged";
+    return { [LOAD_ERROR]: DAMAGED };
   }
 
   private write(file: AuthFile): void {
@@ -130,22 +145,28 @@ export class AuthStore {
 
   read<V extends Vendor>(vendor: V): Credentials[V] | null {
     const file = this.load();
-    const credentials: Partial<Credentials> | null = file === "damaged" ? null : file;
+    const credentials: Partial<Credentials> | null = file && LOAD_ERROR in file ? null : file;
     return credentials?.[vendor] ?? null;
   }
 
   save<V extends Vendor>(vendor: V, credential: NoInfer<Credentials[V]>): void {
     const loaded = this.load();
-    const file: AuthFile = !loaded || loaded === "damaged" ? { version: 1 } : loaded;
+    // Do not overwrite a file that may still contain valid credentials.
+    if (loaded && LOAD_ERROR in loaded && loaded.readError) throw loaded.readError;
+    const file: AuthFile = !loaded || LOAD_ERROR in loaded ? { version: 1 } : loaded;
     const credentials: Partial<Credentials> = file;
     credentials[vendor] = credential;
-    this.write(file);
+    try {
+      this.write(file);
+    } catch (error) {
+      throw new AuthFileWriteError(error);
+    }
     this.flights.delete(vendor);
   }
 
   remove(vendor: Vendor): void {
     const file = this.load();
-    if (file !== "damaged" && file?.[vendor]) {
+    if (file && !(LOAD_ERROR in file) && file[vendor]) {
       delete file[vendor];
       this.write(file);
     }
@@ -154,11 +175,12 @@ export class AuthStore {
 
   status(): Record<Vendor, VendorStatus> {
     const loaded = this.load();
-    const file = loaded === "damaged" ? null : loaded;
+    const failure = loaded && LOAD_ERROR in loaded ? loaded : null;
+    const file = loaded && !(LOAD_ERROR in loaded) ? loaded : null;
     const status = (vendor: Vendor): VendorStatus => ({
       signedIn: file?.[vendor] !== undefined,
       expires: file?.[vendor]?.expires ?? null,
-      error: loaded === "damaged" ? DAMAGED : null,
+      error: failure?.[LOAD_ERROR] ?? null,
     });
     return { codex: status("codex"), claude: status("claude") };
   }

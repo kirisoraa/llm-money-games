@@ -95,24 +95,34 @@ function retryAfterMs(header: string | null, fallback: number): number {
   return Number.isNaN(ms) ? fallback : Math.max(0, Math.min(ms, 60_000));
 }
 
-/**
- * Returns the body text of a 2xx answer, retrying transient HTTP failures within the call timeout.
- * Timeouts, caller aborts and network failures each have their own ProviderError kind.
- */
-export async function send(
+interface SendLimits {
+  signal: AbortSignal | undefined;
+  timeoutMs: number;
+  delay?: RetryDelay;
+  /** Whether to retry transient HTTP failures (default true). */
+  retry?: boolean | ((status: number) => boolean);
+  /** Removes sensitive text before an error excerpt is shortened. */
+  redact?: (text: string) => string;
+}
+
+/** Returns the body text of a 2xx answer within the call timeout. */
+export function send(
   fetcher: FetchFunction,
   url: string,
   init: SendInit,
-  limits: {
-    signal: AbortSignal | undefined;
-    timeoutMs: number;
-    delay?: RetryDelay;
-    /** Whether to retry transient HTTP failures (default true). */
-    retry?: boolean;
-    /** Removes sensitive text before an error excerpt is shortened. */
-    redact?: (text: string) => string;
-  },
+  limits: SendLimits,
 ): Promise<string> {
+  return sendStreaming(fetcher, url, init, limits, (response) => response.text());
+}
+
+/** Consumes a successful response while the transport's timeout and abort handling are active. */
+export async function sendStreaming<T>(
+  fetcher: FetchFunction,
+  url: string,
+  init: SendInit,
+  limits: SendLimits,
+  consume: (response: Response) => Promise<T>,
+): Promise<T> {
   const { signal, timeoutMs, delay = wait, retry = true, redact = (text) => text } = limits;
   if (signal?.aborted === true) {
     throw new ProviderError("aborted", "The call was aborted before it started.");
@@ -163,14 +173,21 @@ export async function send(
         body: init.body,
         signal: controller.signal,
       });
+      if (response.ok) {
+        const result = await consume(response);
+        controller.signal.throwIfAborted();
+        return result;
+      }
       const text = await response.text();
       controller.signal.throwIfAborted();
-      if (response.ok) {
-        return text;
-      }
       const fallback = BACKOFF_MS[attempt];
       const exhausted = response.status === 429 && /quota|credits?|insufficient/i.test(text);
-      if (!retry || fallback === undefined || !RETRYABLE_STATUS.has(response.status) || exhausted) {
+      if (
+        !(typeof retry === "function" ? retry(response.status) : retry) ||
+        fallback === undefined ||
+        !RETRYABLE_STATUS.has(response.status) ||
+        exhausted
+      ) {
         throw new ProviderError(
           "http",
           `The server answered HTTP ${response.status}${bodyNote(redact(text))}`,

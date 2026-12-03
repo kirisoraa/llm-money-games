@@ -22,12 +22,13 @@ function llamacpp(overrides: Record<string, unknown> = {}): Record<string, unkno
 }
 
 describe("the provider catalog", () => {
-  it("lists llama.cpp, OpenRouter, OpenAI and Anthropic, with the settings of the setup form", () => {
+  it("lists the registered providers with the settings of the setup form", () => {
     expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual([
       "llamacpp",
       "openrouter",
       "openai",
       "anthropic",
+      "codex-subscription",
     ]);
     expect(catalogEntry("llamacpp")).toMatchObject({
       label: "llama.cpp",
@@ -105,8 +106,19 @@ describe("the provider catalog", () => {
     ]);
   });
 
+  it("lists Codex as a subscription provider with the OpenAI reasoning settings", () => {
+    expect(catalogEntry("codex-subscription")).toMatchObject({
+      label: "Codex (ChatGPT subscription)",
+      group: "subscription",
+      credential: { kind: "sign-in", vendor: "codex" },
+      needsServerUrl: false,
+      modelsHaveFreeFlag: false,
+    });
+    expect(catalogEntry("codex-subscription")?.settings).toEqual(catalogEntry("openai")?.settings);
+  });
+
   it("returns null for a provider that the catalog does not list", () => {
-    expect(catalogEntry("codex-subscription")).toBeNull();
+    expect(catalogEntry("claude-subscription")).toBeNull();
     expect(catalogEntry("")).toBeNull();
   });
 });
@@ -127,7 +139,7 @@ describe("validateLlmSettings", () => {
   });
 
   it("rejects a provider that the catalog does not list, and checks no catalog field for it", () => {
-    for (const provider of ["codex-subscription", "claude-subscription", "", undefined]) {
+    for (const provider of ["claude-subscription", "", undefined]) {
       expect(validateLlmSettings(SEAT, llamacpp({ provider, thinking: "maximum" }))).toEqual([
         "Seat 1 has an unknown LLM provider.",
       ]);
@@ -222,7 +234,7 @@ describe("cleanLlmSettings", () => {
 
   it("refuses a provider that the catalog does not list", () => {
     const unknown = {
-      provider: "codex-subscription",
+      provider: "claude-subscription",
       model: "gpt",
       systemPrompt: "P",
     } as unknown as SeatLlmSettings;

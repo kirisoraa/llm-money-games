@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -571,7 +571,8 @@ describe("model list", () => {
       );
       expect(unknown.status).toBe(400);
       expect(await unknown.json()).toEqual({
-        error: "The provider must be one of: llamacpp, openrouter, openai, anthropic.",
+        error:
+          "The provider must be one of: llamacpp, openrouter, openai, anthropic, codex-subscription.",
       });
 
       const notText = await provider.app.request("/api/llm/models", json({ provider: 3 }));
@@ -1072,11 +1073,12 @@ async function providersServer(options: {
   env: NodeJS.ProcessEnv;
   catalog?: ProviderCatalogEntry[];
   tokenFetch?: typeof fetch;
+  authPath?: string;
 }) {
   const dir = await mkdtemp(join(tmpdir(), "run-providers-"));
   const { store, events, controller, authStore, signInFlows } = createServerContext({
     runsDir: dir,
-    authStore: new AuthStore(join(dir, "auth.json")),
+    authStore: new AuthStore(join(dir, options.authPath ?? "auth.json")),
     providers: options.providers,
     tokenFetch: options.tokenFetch,
   });
@@ -1218,6 +1220,7 @@ describe("the server started by main.ts", () => {
       port: 0,
       host: "127.0.0.1",
       runsDir: dir,
+      authStore: new AuthStore(join(dir, "auth.json")),
       providers: registryOf(fakeProvider()),
       credentials: NO_CREDENTIALS,
     });
@@ -1266,6 +1269,120 @@ describe("the server started by main.ts", () => {
 });
 
 describe("the auth routes", () => {
+  it("treats an unreadable auth file as signed out in both routes and the credential source", async () => {
+    const server = await providersServer({
+      providers: registryWith("codex-subscription"),
+      env: {},
+    });
+    try {
+      // A directory in place of the file gives a read failure even when tests run as root.
+      await mkdir(join(server.dir, "auth.json"));
+      const status = await server.app.request("/api/auth/status");
+      expect(status.status).toBe(200);
+      const signedOut = {
+        signedIn: false,
+        expires: null,
+        error: expect.stringContaining("EISDIR"),
+      };
+      expect(await status.json()).toEqual({ codex: signedOut, claude: signedOut });
+      const providers = await server.app.request("/api/providers");
+      expect(providers.status).toBe(200);
+      expect(await providers.json()).toMatchObject({
+        providers: [
+          { id: "codex-subscription", status: { ready: false, detail: "Not signed in" } },
+        ],
+      });
+      await expect(
+        createEnvCredentials({}, server.authStore).subscriptionToken("codex"),
+      ).rejects.toMatchObject({ kind: "auth" });
+    } finally {
+      await rm(server.dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["read", "write"] as const)(
+    "reports an auth file %s failure instead of blaming the code",
+    async (failure) => {
+      const { app, dir } = await providersServer({
+        providers: registryWith("claude-subscription"),
+        env: {},
+        authPath: failure === "read" ? "auth.json" : "blocked/auth.json",
+        tokenFetch: async () =>
+          Response.json({ access_token: "access", refresh_token: "refresh", expires_in: 3600 }),
+      });
+      try {
+        if (failure === "read") await mkdir(join(dir, "auth.json"));
+        // A dangling parent symlink makes load see ENOENT, but mkdir still fails.
+        else await symlink(join(dir, "missing"), join(dir, "blocked"), "dir");
+        const start = await app.request("/api/auth/claude/start", json({ mode: "paste" }));
+        const { flowId } = (await start.json()) as { flowId: string };
+        const complete = await app.request(
+          "/api/auth/claude/complete",
+          json({ flowId, input: "code" }),
+        );
+        expect(complete.status).toBe(500);
+        const { error } = (await complete.json()) as { error: string };
+        expect(error).toMatch(
+          failure === "read"
+            ? /^The auth file could not be written: EISDIR/
+            : /^The auth file could not be written: (?:ENOENT|EEXIST):.*mkdir/,
+        );
+        expect(error).not.toMatch(/check the/i);
+        const poll = await app.request(`/api/auth/flows/${flowId}`);
+        expect(await poll.json()).toEqual({ state: "error", error });
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(["network", "timeout", "5xx"])(
+    "reports retryable token %s failures as 502 and accepts another paste",
+    async (failure) => {
+      const secret = "must-not-log-this-token-or-code";
+      const tokenFetch = vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(async () => {
+          if (failure === "5xx") return new Response(secret, { status: 503 });
+          if (failure === "timeout") throw new DOMException(secret, "TimeoutError");
+          throw new TypeError(secret);
+        })
+        .mockImplementation(async () =>
+          Response.json({ access_token: "access", refresh_token: "refresh", expires_in: 3600 }),
+        );
+      const { app, dir } = await providersServer({
+        providers: registryWith("claude-subscription"),
+        env: {},
+        tokenFetch,
+      });
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const start = await app.request("/api/auth/claude/start", json({ mode: "paste" }));
+        expect(start.status).toBe(200);
+        const { flowId } = (await start.json()) as { flowId: string };
+        const complete = () =>
+          app.request("/api/auth/claude/complete", json({ flowId, input: secret }));
+        const response = await complete();
+        expect(response.status).toBe(502);
+        const message = "The sign-in server could not be reached. Try again.";
+        expect(await response.json()).toEqual({ error: message });
+        expect(log).toHaveBeenCalledWith(
+          expect.stringContaining(
+            { network: "network layer", timeout: "timed out", "5xx": "HTTP 503" }[failure]!,
+          ),
+        );
+        expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+        const poll = () => app.request(`/api/auth/flows/${flowId}`);
+        expect(await (await poll()).json()).toEqual({ state: "pending", notice: message });
+        expect((await complete()).status).toBe(200);
+        expect(await (await poll()).json()).toEqual({ state: "done" });
+      } finally {
+        log.mockRestore();
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("signs in through paste, reports readiness, and signs out without exposing tokens", async () => {
     const access = "planted-access-4325";
     const refresh = "planted-refresh-3367";

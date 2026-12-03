@@ -1,5 +1,5 @@
 import { chatgptAccountId } from "./jwt.js";
-import { readTokenResponse } from "./tokenResponse.js";
+import { fetchTokenResponse, readTokenResponse } from "./tokenResponse.js";
 
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 export const CODEX_PORT = 1455;
@@ -27,14 +27,18 @@ export function codexAuthorizeUrl(
 }
 
 async function requestToken(fields: Record<string, string>, signal?: AbortSignal, fetcher = fetch) {
-  const response = await fetcher("https://auth.openai.com/oauth/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: CLIENT_ID, ...fields }),
-    signal,
-    redirect: "error",
-  });
-  const credential = await readTokenResponse(response, Date.now());
+  const { response, signal: requestSignal } = await fetchTokenResponse(
+    fetcher,
+    "https://auth.openai.com/oauth/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: CLIENT_ID, ...fields }),
+      signal,
+      redirect: "error",
+    },
+  );
+  const credential = await readTokenResponse(response, Date.now(), requestSignal);
   const accountId = chatgptAccountId(credential.access);
   if (!accountId) throw new Error("Codex token is missing the ChatGPT account ID.");
   return { ...credential, accountId };

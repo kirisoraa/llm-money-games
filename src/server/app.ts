@@ -16,7 +16,8 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { Hono, type Context, type Next } from "hono";
 import { streamSSE } from "hono/streaming";
 import { SignInFlows } from "../auth/flows.js";
-import { AuthStore } from "../auth/store.js";
+import { AuthFileWriteError, AuthStore } from "../auth/store.js";
+import { SIGN_IN_UNAVAILABLE, TokenUnavailableError } from "../auth/tokenResponse.js";
 import { type Seat, type TurnReply, DEFAULT_LIMITS, seatFromNumber } from "../engine/index.js";
 import { PROVIDER_CATALOG, catalogEntry } from "../players/llm/catalog.js";
 import {
@@ -492,7 +493,10 @@ export function createApp(deps: AppDeps): Hono {
     try {
       await signInFlows.complete(id, input);
       return c.json({ ok: true });
-    } catch {
+    } catch (error) {
+      if (error instanceof TokenUnavailableError)
+        return c.json({ error: SIGN_IN_UNAVAILABLE }, 502);
+      if (error instanceof AuthFileWriteError) return c.json({ error: error.message }, 500);
       throw badRequest("Could not complete sign-in. Check the authorization code or start again.");
     }
   });

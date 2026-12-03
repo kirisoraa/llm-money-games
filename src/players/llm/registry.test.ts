@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_CREDENTIALS, createProviderRegistry } from "./registry.js";
 import { ProviderError } from "./provider.js";
-import type { ProviderId } from "./settings.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -9,16 +8,14 @@ afterEach(() => {
 });
 
 describe("createProviderRegistry", () => {
-  it("holds llama.cpp, OpenRouter, OpenAI and Anthropic, and no other provider in this version", () => {
+  it("holds llama.cpp, OpenRouter, OpenAI, Anthropic and Codex, but not Claude subscription", () => {
     const registry = createProviderRegistry({ credentials: NO_CREDENTIALS });
     expect(registry.get("llamacpp")?.id).toBe("llamacpp");
     expect(registry.get("openrouter")?.id).toBe("openrouter");
     expect(registry.get("openai")?.id).toBe("openai");
     expect(registry.get("anthropic")?.id).toBe("anthropic");
-    const others: ProviderId[] = ["codex-subscription", "claude-subscription"];
-    for (const id of others) {
-      expect(registry.get(id)).toBeNull();
-    }
+    expect(registry.get("codex-subscription")?.id).toBe("codex-subscription");
+    expect(registry.get("claude-subscription")).toBeNull();
   });
 
   it("gives the same provider object on each get", () => {

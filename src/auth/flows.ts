@@ -9,7 +9,8 @@ import {
 } from "./claude.js";
 import { CODEX_PATH, CODEX_PORT, codexAuthorizeUrl, exchangeCodex } from "./codex.js";
 import { createPkce, createState } from "./pkce.js";
-import { AuthStore } from "./store.js";
+import { AuthFileWriteError, AuthStore } from "./store.js";
+import { SIGN_IN_UNAVAILABLE, TokenUnavailableError } from "./tokenResponse.js";
 
 type Vendor = "codex" | "claude";
 type Mode = "browser" | "paste";
@@ -156,7 +157,20 @@ export class SignInFlows {
           }
           this.finish(flowId, { state: "done" });
         } catch (error) {
-          this.fail(flowId, "Could not exchange the authorization code.");
+          if (error instanceof TokenUnavailableError) {
+            console.error(`${vendor} sign-in: ${error.message}`);
+            if (!signal.aborted) {
+              flow.exchange = exchange;
+              flow.result = { state: "pending", notice: SIGN_IN_UNAVAILABLE };
+            }
+          } else {
+            this.fail(
+              flowId,
+              error instanceof AuthFileWriteError
+                ? error.message
+                : "Could not exchange the authorization code.",
+            );
+          }
           throw error;
         }
       };

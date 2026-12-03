@@ -5,6 +5,7 @@
  */
 
 import { createAnthropicProvider } from "./anthropic.js";
+import { createCodexSubscriptionProvider } from "./codexSubscription.js";
 import { createLlamacppProvider } from "./llamacpp.js";
 import type { FetchFunction } from "./http.js";
 import { createOpenAIProvider } from "./openai.js";
@@ -24,7 +25,7 @@ export interface ProviderRegistryDeps {
 }
 
 /**
- * Creates the registry. It holds llama.cpp, OpenRouter, OpenAI and Anthropic. A provider
+ * Creates the registry. A provider
  * that is added later is registered here, with the credential source of the deps.
  */
 export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegistry {
@@ -39,6 +40,7 @@ export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegi
     createOpenAIProvider({ credentials: deps.credentials, fetch: deps.fetch }),
   );
   providers.set("anthropic", createAnthropicProvider(deps));
+  providers.set("codex-subscription", createCodexSubscriptionProvider(deps));
   return {
     get: (id) => providers.get(id) ?? null,
   };

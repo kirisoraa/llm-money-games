@@ -24,7 +24,7 @@ export function buildResponsesBody(
   };
 }
 
-function readTextParts(parts: unknown, type: string): string[] {
+export function readTextParts(parts: unknown, type: string): string[] {
   if (!Array.isArray(parts)) {
     return badResponse(`The reply has no array of ${type} parts.`);
   }
@@ -57,7 +57,10 @@ function readResponsesUsage(value: unknown): LlmUsage | null {
   return { promptTokens: value.input_tokens, completionTokens: value.output_tokens };
 }
 
-export function readResponsesOutput(response: unknown): Omit<LlmResult, "durationMs"> {
+export function readResponsesOutput(
+  response: unknown,
+  { allowEmptyText = false } = {},
+): Omit<LlmResult, "durationMs"> {
   if (!isRecord(response) || response.error != null || !Array.isArray(response.output)) {
     return badResponse("The reply does not contain a valid Responses API output.");
   }
@@ -73,7 +76,7 @@ export function readResponsesOutput(response: unknown): Omit<LlmResult, "duratio
       reasoning.push(...readTextParts(item.summary, "summary_text"));
     }
   }
-  if (content.length === 0) {
+  if (content.length === 0 && !allowEmptyText) {
     return badResponse("The reply has no output text.");
   }
   const status = response.status;

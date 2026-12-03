@@ -28,6 +28,19 @@ const REASONING_EFFORT: { value: OpenAIEffort; label: string }[] = [
   { value: "xhigh", label: "Extra high" },
 ];
 
+const OPENAI_SETTINGS: ProviderCatalogEntry["settings"] = [
+  {
+    type: "select",
+    key: "reasoningEffort",
+    label: "Reasoning effort",
+    help: "How hard the model may reason before it replies. Default sends no setting, so OpenAI decides.",
+    options: REASONING_EFFORT.map((option) =>
+      option.value === "default" ? { ...option, label: "Default (send nothing)" } : option,
+    ),
+    defaultValue: "default",
+  },
+];
+
 export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
   {
     id: "llamacpp",
@@ -72,18 +85,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     credential: { kind: "env", envVar: "OPENAI_API_KEY" },
     needsServerUrl: false,
     modelsHaveFreeFlag: false,
-    settings: [
-      {
-        type: "select",
-        key: "reasoningEffort",
-        label: "Reasoning effort",
-        help: "How hard the model may reason before it replies. Default sends no setting, so OpenAI decides.",
-        options: REASONING_EFFORT.map((option) =>
-          option.value === "default" ? { ...option, label: "Default (send nothing)" } : option,
-        ),
-        defaultValue: "default",
-      },
-    ],
+    settings: OPENAI_SETTINGS,
   },
   {
     id: "anthropic",
@@ -131,6 +133,15 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
         defaultValue: "default",
       },
     ],
+  },
+  {
+    id: "codex-subscription",
+    label: "Codex (ChatGPT subscription)",
+    group: "subscription",
+    credential: { kind: "sign-in", vendor: "codex" },
+    needsServerUrl: false,
+    modelsHaveFreeFlag: false,
+    settings: OPENAI_SETTINGS,
   },
 ];
 
