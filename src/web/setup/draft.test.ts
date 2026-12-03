@@ -1,3 +1,5 @@
+import type { ProviderListing } from "../api.js";
+import providerFixture from "./providers.fixture.json";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS, DEFAULT_RULES, validateConfig } from "../../engine/config.js";
 import type { Defaults } from "../api.js";
@@ -10,11 +12,13 @@ import {
   seatOfNumberText,
 } from "./draft.js";
 
+const PROVIDERS = providerFixture as ProviderListing[];
+
 const DEFAULTS: Defaults = { DEFAULT_SYSTEM_PROMPT: "Prompt {{name}}", DEFAULT_LIMITS };
 
 /** A draft with five mock players, which passes every check. */
 function mockDraft() {
-  const draft = createDraft(DEFAULTS, "seed-1");
+  const draft = createDraft(DEFAULTS, "seed-1", PROVIDERS);
   return {
     ...draft,
     seats: draft.seats.map((seat) => ({ ...seat, kind: "mock" as const })),
@@ -23,7 +27,7 @@ function mockDraft() {
 
 describe("createDraft", () => {
   it("starts from five LLM seats, the default limits and the default prompt", () => {
-    const draft = createDraft(DEFAULTS, "seed-1");
+    const draft = createDraft(DEFAULTS, "seed-1", PROVIDERS);
     expect(draft.seats.map((seat) => seat.kind)).toEqual(["llm", "llm", "llm", "llm", "llm"]);
     expect(draft.seats[0]?.systemPrompt).toBe("Prompt {{name}}");
     expect(draft.limits.preChoice).toEqual({ text: "10", unlimited: false });
@@ -37,6 +41,7 @@ describe("createDraft", () => {
     const draft = createDraft(
       { ...DEFAULTS, DEFAULT_LIMITS: { ...DEFAULT_LIMITS, market: null } },
       "s",
+      PROVIDERS,
     );
     expect(draft.limits.market).toEqual({ text: "", unlimited: true });
   });
@@ -96,7 +101,7 @@ describe("buildSetup", () => {
   });
 
   it("trims the names, the seed and the server address, and keeps the LLM settings", () => {
-    const draft = createDraft(DEFAULTS, "  seed-2  ");
+    const draft = createDraft(DEFAULTS, "  seed-2  ", PROVIDERS);
     const seats = draft.seats.map((seat, index) =>
       index === 0
         ? {
@@ -104,7 +109,7 @@ describe("buildSetup", () => {
             name: "  Zoe ",
             serverUrl: " http://10.0.0.5:8080/ ",
             model: " m-1 ",
-            thinking: "high" as const,
+            settings: { thinking: "high" },
           }
         : seat,
     );

@@ -24,6 +24,9 @@ function routeApi(startStatus: number): FetchMock {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
     async (url: string, init?: RequestInit) => {
       const key = `${init?.method ?? "GET"} ${url}`;
+      if (key === "GET /api/providers") {
+        return jsonResponse({ providers: [] });
+      }
       if (key === "GET /api/defaults") {
         return jsonResponse(DEFAULTS);
       }

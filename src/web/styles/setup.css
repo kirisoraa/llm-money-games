@@ -52,8 +52,8 @@
   font-weight: var(--weight-semibold);
 }
 
-/* A seat has three columns: type, name and provider, then server, model and thinking. Media queries cannot read
- * custom properties, so the two steps down for narrower windows are literal widths. */
+/* A seat starts with type, name and provider, then flows the model and applicable provider fields.
+ * Media queries cannot read custom properties, so the narrower breakpoints are literal widths. */
 .field-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -94,11 +94,6 @@
 .field-label {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-}
-
-.fixed-value {
-  padding: var(--space-1) 0;
-  font-size: var(--text-sm);
 }
 
 .field-actions {

@@ -1,28 +1,31 @@
-/**
- * One seat of the setup: its player type, name and, for an LLM player, the llama.cpp server, the model (with the
- * model list of the server), the thinking level and the system prompt. The fields that do not apply to the type
- * are not shown. Each row keeps its own model list, so one row's request never changes another row. A new server
- * address clears the list, whether the user typed it or the copy action set it, and drops a request still running.
- */
+/** One setup seat, with catalog-driven provider fields and an isolated model list. */
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Seat } from "../../engine/seats.js";
 import type { ModelInfo } from "../../players/llm/provider.js";
 import { seatStyle } from "../format.js";
 import { SeatLabel } from "../components/SeatLabel.js";
-import { listModels } from "../api.js";
+import { ApiError, type ProviderListing, listModels } from "../api.js";
 import {
   PLAYER_KIND_OPTIONS,
   type PlayerKind,
   type SeatDraft,
   STRATEGY_OPTIONS,
-  THINKING_OPTIONS,
+  providerDefaults,
+  settingShown,
 } from "./draft.js";
 import { fieldId, isServerUrl } from "./validate.js";
+
+const PROVIDER_GROUPS = [
+  ["local", "Local"],
+  ["api", "API key"],
+  ["subscription", "Subscription"],
+] as const;
 
 interface PlayerRowProps {
   index: number;
   seat: SeatDraft;
+  providers: readonly ProviderListing[];
   names: readonly string[];
   errors: Record<string, string>;
   defaultPrompt: string;
@@ -33,7 +36,7 @@ interface PlayerRowProps {
 type ModelState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "ready"; count: number }
+  | { status: "ready" }
   | { status: "error"; message: string };
 
 function messageOf(error: unknown): string {
@@ -60,6 +63,7 @@ function describedBy(
 export function PlayerRow({
   index,
   seat,
+  providers,
   names,
   errors,
   defaultPrompt,
@@ -68,21 +72,31 @@ export function PlayerRow({
 }: PlayerRowProps) {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelState, setModelState] = useState<ModelState>({ status: "idle" });
-  // The server address that the model list belongs to. A different address clears the list and its status.
-  const [listedFor, setListedFor] = useState(seat.serverUrl);
-  if (seat.serverUrl !== listedFor) {
-    setListedFor(seat.serverUrl);
+  const provider = providers.find(({ id }) => id === seat.provider);
+  const serverUrl = provider?.needsServerUrl ? seat.serverUrl : undefined;
+  const listKey = JSON.stringify([seat.kind, seat.provider, serverUrl]);
+  const [listedFor, setListedFor] = useState(listKey);
+  const [freeOnly, setFreeOnly] = useState(true);
+  if (listKey !== listedFor) {
+    setListedFor(listKey);
     setModels([]);
     setModelState({ status: "idle" });
   }
+  const [filterProvider, setFilterProvider] = useState(seat.provider);
+  if (seat.provider !== filterProvider) {
+    setFilterProvider(seat.provider);
+    setFreeOnly(true);
+  }
+  const visibleModels =
+    provider?.modelsHaveFreeFlag && freeOnly ? models.filter(({ free }) => free === true) : models;
   const pending = useRef<AbortController | null>(null);
 
-  // A model request that is still running is cancelled when the address changes and when the row leaves the
-  // screen. The layout effect runs in the same commit as the change, before a late answer can be applied.
-  useLayoutEffect(() => () => pending.current?.abort(), [seat.serverUrl]);
+  // Cancel on commit, before a late answer from the previous provider or address can be applied.
+  useLayoutEffect(() => () => pending.current?.abort(), [listKey]);
 
   const loadModels = async (): Promise<void> => {
-    if (!isServerUrl(seat.serverUrl)) {
+    if (provider === undefined) return;
+    if (serverUrl !== undefined && !isServerUrl(serverUrl)) {
       setModelState({ status: "error", message: "Enter a valid server address first." });
       return;
     }
@@ -91,20 +105,26 @@ export function PlayerRow({
     pending.current = request;
     setModelState({ status: "loading" });
     try {
-      const list = await listModels("llamacpp", seat.serverUrl.trim(), request.signal);
+      const list = await listModels(provider.id, serverUrl?.trim(), request.signal);
       if (request.signal.aborted) {
         return;
       }
       setModels(list);
-      setModelState({ status: "ready", count: list.length });
+      setModelState({ status: "ready" });
     } catch (error) {
       if (!request.signal.aborted) {
-        setModelState({ status: "error", message: messageOf(error) });
+        const auth = error instanceof ApiError && error.status === 401 && error.kind === "auth";
+        setModelState({
+          status: "error",
+          message: `${auth ? "Authentication required. " : ""}${messageOf(error)}`,
+        });
       }
     }
   };
 
   const isLlm = seat.kind === "llm";
+  const providerId = fieldId.provider(index);
+  const credentialId = idOf(index, "credential");
   const nameId = fieldId.name(index);
   const serverId = fieldId.serverUrl(index);
   const modelId = fieldId.model(index);
@@ -155,8 +175,50 @@ export function PlayerRow({
 
         {isLlm && (
           <div className="field">
-            <span className="field-label">Provider</span>
-            <p className="fixed-value">llama.cpp (the only provider)</p>
+            <label htmlFor={providerId} className="field-label">
+              Provider
+            </label>
+            <select
+              id={providerId}
+              className="input"
+              value={seat.provider}
+              aria-invalid={errors[providerId] !== undefined}
+              aria-describedby={describedBy(
+                provider ? credentialId : null,
+                errors[providerId],
+                `${providerId}-error`,
+              )}
+              onChange={(event) => {
+                const next = providers.find(({ id }) => id === event.target.value);
+                if (next) onChange(providerDefaults(next));
+              }}
+            >
+              {providers.length === 0 && <option value="">No providers available</option>}
+              {PROVIDER_GROUPS.map(([group, label]) => {
+                const entries = providers.filter((entry) => entry.group === group);
+                return (
+                  entries.length > 0 && (
+                    <optgroup key={group} label={label}>
+                      {entries.map(({ id, label }) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                );
+              })}
+            </select>
+            {provider && (
+              <div id={credentialId} className="help">
+                <p>
+                  <strong>{provider.status.ready ? "Ready" : "Not ready"}</strong> ·{" "}
+                  {provider.status.detail}
+                </p>
+                {!provider.status.ready && <p>Calls will fail until the credential is set.</p>}
+              </div>
+            )}
+            <FieldError id={`${providerId}-error`} message={errors[providerId]} />
           </div>
         )}
 
@@ -195,30 +257,32 @@ export function PlayerRow({
 
         {isLlm && (
           <>
-            <div className="field">
-              <label htmlFor={serverId} className="field-label">
-                Server address
-              </label>
-              <input
-                id={serverId}
-                className="input"
-                type="text"
-                inputMode="url"
-                autoComplete="off"
-                value={seat.serverUrl}
-                aria-invalid={errors[serverId] !== undefined}
-                aria-describedby={describedBy(
-                  idOf(index, "server-help"),
-                  errors[serverId],
-                  `${serverId}-error`,
-                )}
-                onChange={(event) => onChange({ serverUrl: event.target.value })}
-              />
-              <p id={idOf(index, "server-help")} className="help">
-                The llama.cpp server, for example http://localhost:33635.
-              </p>
-              <FieldError id={`${serverId}-error`} message={errors[serverId]} />
-            </div>
+            {provider?.needsServerUrl && (
+              <div className="field">
+                <label htmlFor={serverId} className="field-label">
+                  Server address
+                </label>
+                <input
+                  id={serverId}
+                  className="input"
+                  type="text"
+                  inputMode="url"
+                  autoComplete="off"
+                  value={seat.serverUrl}
+                  aria-invalid={errors[serverId] !== undefined}
+                  aria-describedby={describedBy(
+                    idOf(index, "server-help"),
+                    errors[serverId],
+                    `${serverId}-error`,
+                  )}
+                  onChange={(event) => onChange({ serverUrl: event.target.value })}
+                />
+                <p id={idOf(index, "server-help")} className="help">
+                  The llama.cpp server, for example http://localhost:33635.
+                </p>
+                <FieldError id={`${serverId}-error`} message={errors[serverId]} />
+              </div>
+            )}
 
             <div className="field">
               <label htmlFor={modelId} className="field-label">
@@ -240,25 +304,37 @@ export function PlayerRow({
                 onChange={(event) => onChange({ model: event.target.value })}
               />
               <datalist id={idOf(index, "models")}>
-                {models.map((model) => (
-                  <option key={model.id} value={model.id} />
+                {visibleModels.map((model) => (
+                  <option key={model.id} value={model.id} label={model.label} />
                 ))}
               </datalist>
+              {provider?.modelsHaveFreeFlag && (
+                <label className="help field--inline">
+                  <input
+                    type="checkbox"
+                    checked={freeOnly}
+                    onChange={(event) => setFreeOnly(event.target.checked)}
+                  />
+                  Free models only
+                </label>
+              )}
               <div className="field-actions">
                 <button
                   type="button"
                   className="button"
                   aria-describedby={modelStatusId}
-                  disabled={modelState.status === "loading"}
+                  disabled={!provider || modelState.status === "loading"}
                   onClick={() => void loadModels()}
                 >
                   {modelState.status === "loading" ? "Loading models…" : "Load models"}
                 </button>
                 <div id={modelStatusId} className="help" aria-live="polite">
                   {modelState.status === "ready" &&
-                    (modelState.count === 0
-                      ? "The server lists no models. Type the model id."
-                      : `${modelState.count} models found. Pick one in the model field.`)}
+                    (visibleModels.length === 0
+                      ? models.length === 0
+                        ? "The provider lists no models. Type the model id."
+                        : "No free models found. Uncheck the filter or type the model id."
+                      : `${visibleModels.length} models found. Pick one in the model field.`)}
                   {modelState.status === "error" && (
                     <p role="alert" className="field-error">
                       The models could not be loaded. {modelState.message}
@@ -272,25 +348,51 @@ export function PlayerRow({
               <FieldError id={`${modelId}-error`} message={errors[modelId]} />
             </div>
 
-            <div className="field">
-              <label htmlFor={idOf(index, "thinking")} className="field-label">
-                Thinking level
-              </label>
-              <select
-                id={idOf(index, "thinking")}
-                className="input"
-                value={seat.thinking}
-                onChange={(event) =>
-                  onChange({ thinking: event.target.value as SeatDraft["thinking"] })
-                }
-              >
-                {THINKING_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {provider?.settings
+              .filter((field) => settingShown(field, seat))
+              .map((field) => {
+                const id = fieldId.setting(index, field.key);
+                const helpId = `${id}-help`;
+                const errorId = `${id}-error`;
+                const control = {
+                  id,
+                  className: "input",
+                  value: seat.settings[field.key] ?? "",
+                  "aria-invalid": errors[id] !== undefined,
+                  "aria-describedby": describedBy(helpId, errors[id], errorId),
+                  onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+                    onChange({ settings: { ...seat.settings, [field.key]: event.target.value } }),
+                };
+                return (
+                  <div key={field.key} className="field">
+                    <label htmlFor={id} className="field-label">
+                      {field.label}
+                    </label>
+                    {field.type === "select" ? (
+                      <select {...control}>
+                        {field.options.map(({ value, label }) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...control}
+                        type="number"
+                        min={field.min}
+                        max={field.max}
+                        step={1}
+                        required
+                      />
+                    )}
+                    <p id={helpId} className="help">
+                      {field.help}
+                    </p>
+                    <FieldError id={errorId} message={errors[id]} />
+                  </div>
+                );
+              })}
 
             <div className="field field--wide">
               <label htmlFor={idOf(index, "prompt")} className="field-label">
@@ -322,7 +424,8 @@ export function PlayerRow({
 
             <div className="field field--wide field-actions">
               <p id={idOf(index, "copy-help")} className="help">
-                Copies this server address, model and thinking level to every other LLM player.
+                Copies this provider, server address, model and provider settings to every other LLM
+                player.
               </p>
               <button
                 type="button"

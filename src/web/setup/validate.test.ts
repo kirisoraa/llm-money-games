@@ -1,14 +1,18 @@
+import type { ProviderListing } from "../api.js";
+import providerFixture from "./providers.fixture.json";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS } from "../../engine/config.js";
 import type { Defaults } from "../api.js";
 import { type SetupDraft, createDraft } from "./draft.js";
 import { COUNT_MESSAGE, fieldId, isServerUrl, validateDraft } from "./validate.js";
 
+const PROVIDERS = providerFixture as ProviderListing[];
+
 const DEFAULTS: Defaults = { DEFAULT_SYSTEM_PROMPT: "Prompt", DEFAULT_LIMITS };
 
 /** A draft of five LLM seats with a model each, which passes every check. */
 function validDraft(): SetupDraft {
-  const draft = createDraft(DEFAULTS, "seed-1");
+  const draft = createDraft(DEFAULTS, "seed-1", PROVIDERS);
   return {
     ...draft,
     seats: draft.seats.map((seat) => ({ ...seat, model: "model-a" })),

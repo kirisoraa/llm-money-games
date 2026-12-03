@@ -75,6 +75,9 @@ function jsonResponse(body: unknown, status = 200): Response {
  */
 function routeApi(run?: unknown): ReturnType<typeof vi.fn<(url: string) => Promise<Response>>> {
   const fetchMock = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+    if (url === "/api/providers") {
+      return jsonResponse({ providers: [] });
+    }
     if (url === "/api/defaults") {
       return jsonResponse({
         DEFAULT_SYSTEM_PROMPT: "You are {{name}}.",

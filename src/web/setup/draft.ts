@@ -6,7 +6,12 @@
 
 import { type Seat, seatFromNumber } from "../../engine/seats.js";
 import type { BalanceVisibility, DiscussionLimits } from "../../engine/types.js";
-import type { ThinkingLevel } from "../../players/llm/provider.js";
+import type {
+  ProviderCatalogEntry,
+  ProviderId,
+  SeatLlmSettings,
+  SettingField,
+} from "../../players/llm/settings.js";
 import type { MockStrategy } from "../../players/mock.js";
 import type { PlayerSetup, RunSetup } from "../../run/types.js";
 import type { Defaults } from "../api.js";
@@ -28,17 +33,9 @@ export const DEFAULT_SERVER_URL = "http://localhost:33635";
 export const DEFAULT_MAX_RETRIES = 3;
 
 export const PLAYER_KIND_OPTIONS: readonly { value: PlayerKind; label: string }[] = [
-  { value: "llm", label: "LLM (llama.cpp)" },
+  { value: "llm", label: "LLM" },
   { value: "human", label: "Human" },
   { value: "mock", label: "Mock (for testing)" },
-];
-
-export const THINKING_OPTIONS: readonly { value: ThinkingLevel; label: string }[] = [
-  { value: "default", label: "Default" },
-  { value: "off", label: "Off" },
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
 ];
 
 export const STRATEGY_OPTIONS: readonly { value: MockStrategy; label: string }[] = [
@@ -73,7 +70,8 @@ export interface SeatDraft {
   name: string;
   serverUrl: string;
   model: string;
-  thinking: ThinkingLevel;
+  provider: ProviderId | "";
+  settings: Record<string, string>;
   systemPrompt: string;
   strategy: MockStrategy;
 }
@@ -87,6 +85,7 @@ export interface CountDraft {
 /** The whole form. `seats` holds five seats in seat order, and `viewSeat` is used by a player view. */
 export interface SetupDraft {
   seats: SeatDraft[];
+  catalog: readonly ProviderCatalogEntry[];
   viewKind: "spectator" | "player";
   viewSeat: Seat;
   balanceVisibility: BalanceVisibility;
@@ -106,14 +105,45 @@ function countOf(value: number | null): CountDraft {
   return value === null ? { text: "", unlimited: true } : { text: String(value), unlimited: false };
 }
 
+/** Changing provider clears the model and replaces the complete set of provider fields. */
+export function providerDefaults(
+  entry: ProviderCatalogEntry | undefined,
+): Pick<SeatDraft, "provider" | "model" | "settings"> {
+  return {
+    provider: entry?.id ?? "",
+    model: "",
+    settings: Object.fromEntries(
+      (entry?.settings ?? []).map((field) => [field.key, String(field.defaultValue ?? "")]),
+    ),
+  };
+}
+
+export function settingShown(field: SettingField, seat: SeatDraft): boolean {
+  return (
+    field.type === "select" ||
+    field.shownWhen === null ||
+    seat.settings[field.shownWhen.key] === field.shownWhen.equals
+  );
+}
+
+export function integerSetting(raw: string | undefined): number | null {
+  const text = raw?.trim() ?? "";
+  const value = Number(text);
+  return /^-?\d+$/.test(text) && Number.isSafeInteger(value) ? value : null;
+}
+
 /** A new draft: the five seats of the example setup, the default limits and prompt, and the given seed. */
-export function createDraft(defaults: Defaults, seed: string): SetupDraft {
+export function createDraft(
+  defaults: Defaults,
+  seed: string,
+  catalog: readonly ProviderCatalogEntry[],
+): SetupDraft {
+  const provider = catalog.find((entry) => entry.id === "llamacpp") ?? catalog[0];
   const seats: SeatDraft[] = DEFAULT_NAMES.map((name) => ({
     kind: "llm",
     name,
     serverUrl: DEFAULT_SERVER_URL,
-    model: "",
-    thinking: "default",
+    ...providerDefaults(provider),
     systemPrompt: defaults.DEFAULT_SYSTEM_PROMPT,
     strategy: "random",
   }));
@@ -122,6 +152,7 @@ export function createDraft(defaults: Defaults, seed: string): SetupDraft {
   ) as Record<LimitKey, CountDraft>;
   return {
     seats,
+    catalog,
     viewKind: "spectator",
     viewSeat: 0,
     balanceVisibility: "private",
@@ -156,17 +187,27 @@ export function buildSetup(draft: SetupDraft): RunSetup {
     if (seat.kind === "mock") {
       return { kind: "mock", name, strategy: seat.strategy };
     }
-    return {
-      kind: "llm",
-      name,
-      llm: {
-        provider: "llamacpp",
-        serverUrl: seat.serverUrl.trim(),
-        model: seat.model.trim(),
-        thinking: seat.thinking,
-        systemPrompt: seat.systemPrompt,
-      },
-    };
+    const entry = draft.catalog.find(({ id }) => id === seat.provider);
+    if (entry === undefined) {
+      throw new Error("The draft has an unknown LLM provider.");
+    }
+    const llm = {
+      provider: entry.id,
+      model: seat.model.trim(),
+      systemPrompt: seat.systemPrompt,
+      ...(entry.needsServerUrl ? { serverUrl: seat.serverUrl.trim() } : {}),
+      ...Object.fromEntries(
+        entry.settings.map((field) => [
+          field.key,
+          field.type === "select"
+            ? seat.settings[field.key]
+            : settingShown(field, seat)
+              ? integerSetting(seat.settings[field.key])
+              : null,
+        ]),
+      ),
+    } as SeatLlmSettings;
+    return { kind: "llm", name, llm };
   });
   const limits = {} as DiscussionLimits;
   for (const key of LIMIT_KEYS) {

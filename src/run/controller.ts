@@ -533,6 +533,11 @@ export class RunController {
     const { finishReason } = result;
     const stoppedEarly =
       finishReason !== null && !["stop", "end_turn", "completed"].includes(finishReason);
+    const attemptError = checked.ok
+      ? null
+      : stoppedEarly
+        ? `The model stopped early (${finishReason}). ${checked.error}`
+        : checked.error;
     turn.attempts.push({
       startedAt,
       finishedAt,
@@ -540,11 +545,7 @@ export class RunController {
       messages,
       rawOutput: result.content,
       reasoning: result.reasoning,
-      error: checked.ok
-        ? null
-        : stoppedEarly
-          ? `The model stopped early (${finishReason}). ${checked.error}`
-          : checked.error,
+      error: attemptError,
       failure: checked.ok ? null : "invalid",
       durationMs: result.durationMs,
     });
@@ -563,7 +564,12 @@ export class RunController {
       .slice(turn.budgetStart ?? 0)
       .filter((attempt) => attempt.failure === "invalid").length;
     if (record.setup.maxRetries !== null && invalidUsed - 1 >= record.setup.maxRetries) {
-      record.error = { kind: "invalid-reply", seat, message: checked.error, at: finishedAt };
+      record.error = {
+        kind: "invalid-reply",
+        seat,
+        message: attemptError ?? checked.error,
+        at: finishedAt,
+      };
       record.status = "error";
       await this.persist(record);
       return false;

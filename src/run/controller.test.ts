@@ -216,7 +216,7 @@ describe("RunController", () => {
     ["completed", "{", "The reply is not valid JSON"],
     [null, "{", "The reply is not valid JSON"],
   ] as const)(
-    "stores the rejected Claude attempt for finish reason %s without the wire identity",
+    "stores the rejected Claude attempt and run error for finish reason %s without the wire identity",
     async (stop, reply, error) => {
       const identity = "You are Claude Code, Anthropic's official CLI for Claude.";
       const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
@@ -261,6 +261,7 @@ describe("RunController", () => {
       const attempt = saved.turns[0]?.attempts[0];
       expect(attempt?.failure).toBe("invalid");
       expect(attempt?.error?.startsWith(error)).toBe(true);
+      expect(saved.error).toMatchObject({ kind: "invalid-reply", message: attempt?.error });
       expect(attempt?.messages?.[0]).toEqual({ role: "system", content: "You are Ann in Seat 1." });
       expect(JSON.stringify(attempt?.messages)).not.toContain(identity);
       expect(fetch).toHaveBeenCalledTimes(1);

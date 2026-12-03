@@ -8,7 +8,7 @@ import { type Seat, seatFromNumber, seatNumber } from "../engine/seats.js";
 import type { DiscussionLimits, TurnReply } from "../engine/types.js";
 import type { RunView } from "../run/projection.js";
 import type { ModelInfo } from "../players/llm/provider.js";
-import type { ProviderId } from "../players/llm/settings.js";
+import type { ProviderCatalogEntry, ProviderId } from "../players/llm/settings.js";
 import type { RunSummary } from "../run/store.js";
 import type { RunRecord, RunSetup, RunStatus, ViewMode } from "../run/types.js";
 
@@ -124,6 +124,12 @@ export function getDefaults(): Promise<Defaults> {
   return request("/api/defaults");
 }
 
+export type ProviderListing = ProviderCatalogEntry & { status: { ready: boolean; detail: string } };
+
+export function getProviders(): Promise<{ providers: ProviderListing[] }> {
+  return request("/api/providers");
+}
+
 export function listRuns(): Promise<{ runs: RunSummary[] }> {
   return request("/api/runs");
 }
@@ -167,7 +173,7 @@ export function eventsUrl(id: string): string {
 /** The models that a provider offers. The server address is sent for a provider that needs one. */
 export async function listModels(
   provider: ProviderId,
-  serverUrl: string,
+  serverUrl: string | undefined,
   signal?: AbortSignal,
 ): Promise<ModelInfo[]> {
   const body = await postJson<{ models: ModelInfo[] }>(

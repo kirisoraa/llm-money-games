@@ -6,7 +6,8 @@
  * Each fixture also gets one player view, the view of Seat 2 that the URL hash names (`#run=<id>&view=seat-2`), at
  * the tab of its phase: artifacts/screenshots/<fixture>-player-seat-2-<theme>-<width>.png. It gets one spectator view
  * too, the view that the URL hash names as `#run=<id>&view=spectator`, at the tab of its current game only:
- * artifacts/screenshots/<fixture>-spectator-<tab>-<theme>-<width>.png.
+ * artifacts/screenshots/<fixture>-spectator-<tab>-<theme>-<width>.png. The fixture-setup Setup tab shows
+ * OpenRouter and Anthropic seats, including the conditional thinking budget.
  *
  * The browser is the one named by PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, else a system Chromium found at a known
  * path, else the browser that Playwright has installed. The screenshots use localhost, which the server's Host
@@ -220,6 +221,14 @@ async function main(): Promise<void> {
               await openRun(page, base, fixture);
               for (const tab of TABS) {
                 await page.getByRole("tab", { name: tab.label, exact: true }).click();
+                if (fixture === "fixture-setup" && tab.id === "setup") {
+                  await page.locator("#seat-1-provider").selectOption("openrouter");
+                  await page.locator("#seat-1-model").fill("openrouter/free");
+                  await page.locator("#seat-2-provider").selectOption("anthropic");
+                  await page.locator("#seat-2-model").fill("claude-sonnet-4-6");
+                  await page.locator("#seat-2-setting-thinking").selectOption("enabled");
+                  await page.locator("#seat-2-setting-thinkingBudget").fill("2048");
+                }
                 await finishReveals(page);
                 const file = join(outDir, `${fixture}-${tab.id}-${theme}-${width}.png`);
                 await page.screenshot({ path: file, fullPage: true, animations: "disabled" });

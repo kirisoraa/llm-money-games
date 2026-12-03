@@ -1,7 +1,11 @@
+import type { ProviderListing } from "../api.js";
+import providerFixture from "./providers.fixture.json";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LIMITS } from "../../engine/config.js";
 import { SetupForm } from "./SetupForm.js";
+
+const PROVIDERS = providerFixture as ProviderListing[];
 
 const DEFAULTS = {
   DEFAULT_SYSTEM_PROMPT: "You are {{name}}.",
@@ -39,6 +43,9 @@ function routeApi(overrides: Partial<Record<string, () => Promise<Response>>> = 
       const override = overrides[key];
       if (override !== undefined) {
         return override();
+      }
+      if (key === "GET /api/providers") {
+        return jsonResponse({ providers: PROVIDERS });
       }
       if (key === "GET /api/defaults") {
         return jsonResponse(DEFAULTS);
@@ -96,7 +103,9 @@ describe("SetupForm", () => {
     render(<SetupForm onCreated={() => undefined} onRunSaved={() => undefined} />);
     expect((await screen.findByRole("alert")).textContent).toBe("The server could not be reached.");
 
-    fetchMock.mockImplementation(async () => jsonResponse(DEFAULTS));
+    fetchMock.mockImplementation(async (url) =>
+      jsonResponse(url === "/api/providers" ? { providers: PROVIDERS } : DEFAULTS),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("button", { name: "Create and start the run" });
   });
@@ -409,5 +418,183 @@ describe("SetupForm", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Load models" })[0] as HTMLElement);
     expect(await screen.findByText(/Enter a valid server address first\./)).toBeTruthy();
     expect(requestsTo(fetchMock, "POST", "/api/llm/models")).toHaveLength(0);
+  });
+});
+
+describe("provider fields", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function field(label: string, index = 0) {
+    return screen.getAllByLabelText(label)[index] as HTMLInputElement | HTMLSelectElement;
+  }
+
+  function change(label: string, value: string, index = 0) {
+    fireEvent.change(field(label, index), { target: { value } });
+  }
+
+  it.each([
+    ["llamacpp", "Local", "Thinking level"],
+    ["openrouter", "API key", "Reasoning effort"],
+    ["openai", "API key", "Reasoning effort"],
+    ["anthropic", "API key", "Extended thinking"],
+    ["codex-subscription", "Subscription", "Reasoning effort"],
+    ["claude-subscription", "Subscription", "Extended thinking"],
+  ])("renders the catalog fields for %s", async (id, group, label) => {
+    routeApi();
+    await renderForm();
+    change("Provider", id);
+    const selected = (field("Provider") as HTMLSelectElement).selectedOptions[0];
+    expect(selected?.textContent).toBe(PROVIDERS.find((entry) => entry.id === id)?.label);
+    expect(selected?.parentElement?.getAttribute("label")).toBe(group);
+    expect(field(label).id).toMatch(/^seat-1-/);
+    expect(document.querySelector("#seat-1-server") !== null).toBe(id === "llamacpp");
+  });
+
+  it("retries a failed catalog request", async () => {
+    let failed = true;
+    routeApi({
+      "GET /api/providers": async () =>
+        failed
+          ? jsonResponse({ error: "Catalog unavailable" }, 503)
+          : jsonResponse({ providers: PROVIDERS }),
+    });
+    render(<SetupForm onCreated={() => undefined} onRunSaved={() => undefined} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("Catalog unavailable");
+    failed = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findAllByLabelText("Provider")).toHaveLength(5);
+  });
+
+  it("filters out paid models by default and displays vendor labels", async () => {
+    const fetchMock = routeApi({
+      "POST /api/llm/models": async () =>
+        jsonResponse({
+          models: [
+            { id: "free-id", label: "Free title", free: true },
+            { id: "paid-id", label: "Paid title", free: false },
+          ],
+        }),
+    });
+    await renderForm();
+    change("Provider", "openrouter");
+    const checkbox = screen.getByRole("checkbox", { name: "Free models only" }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Load models" })[0] as HTMLElement);
+    await screen.findByText("1 models found. Pick one in the model field.");
+    const labels = () =>
+      Array.from(document.querySelectorAll("#seat-1-models option"), (option) =>
+        option.getAttribute("label"),
+      );
+    expect(labels()).toEqual(["Free title"]);
+    fireEvent.click(checkbox);
+    expect(labels()).toEqual(["Free title", "Paid title"]);
+    expect(requestsTo(fetchMock, "POST", "/api/llm/models")).toEqual([{ provider: "openrouter" }]);
+  });
+
+  it("shows auth failures and a credential warning without blocking a manually entered model", async () => {
+    const fetchMock = routeApi({
+      "POST /api/llm/models": async () =>
+        jsonResponse({ kind: "auth", error: "OpenRouter credential missing." }, 401),
+    });
+    await renderForm();
+    chooseMockForEverySeat();
+    change("Player type", "llm");
+    change("Provider", "openrouter");
+    expect(screen.getByText(/Set OPENROUTER_API_KEY in .env/)).toBeTruthy();
+    expect(screen.getByText("Calls will fail until the credential is set.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load models" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Authentication required. OpenRouter credential missing.",
+    );
+    change("Model name", "manual-model");
+    submit();
+    await waitFor(() =>
+      expect(requestsTo(fetchMock, "POST", "/api/runs")).toEqual([
+        expect.objectContaining({
+          setup: expect.objectContaining({
+            players: expect.arrayContaining([
+              {
+                name: "Ann",
+                kind: "llm",
+                llm: {
+                  provider: "openrouter",
+                  model: "manual-model",
+                  reasoningEffort: "default",
+                  systemPrompt: DEFAULTS.DEFAULT_SYSTEM_PROMPT,
+                },
+              },
+            ]),
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("blocks Enabled with budget without a budget and copies the complete Anthropic configuration", async () => {
+    const fetchMock = routeApi();
+    await renderForm();
+    change("Provider", "anthropic");
+    expect(screen.queryByLabelText("Thinking budget (tokens)")).toBeNull();
+    fireEvent.change(field("Extended thinking"), { target: { value: "enabled" } });
+    expect(
+      screen.getByRole("option", { name: "Enabled with budget", selected: true }),
+    ).toBeTruthy();
+    change("Model name", "claude-example");
+    change("Effort", "high");
+    for (let index = 1; index < 5; index += 1) change("Model name", "local-model", index);
+    submit();
+    expect(
+      screen.getByText("One problem needs fixing before the run can be created."),
+    ).toBeTruthy();
+    expect(field("Thinking budget (tokens)").getAttribute("aria-invalid")).toBe("true");
+    expect(requestsTo(fetchMock, "POST", "/api/runs")).toHaveLength(0);
+    change("Thinking budget (tokens)", "2048");
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Copy to all LLM players" })[0] as HTMLElement,
+    );
+    submit();
+    await waitFor(() =>
+      expect(requestsTo(fetchMock, "POST", "/api/runs")).toEqual([
+        expect.objectContaining({
+          setup: expect.objectContaining({
+            players: ["Ann", "Ben", "Cy", "Dee", "Eve"].map((name) => ({
+              kind: "llm",
+              name,
+              llm: {
+                provider: "anthropic",
+                model: "claude-example",
+                thinking: "enabled",
+                thinkingBudget: 2048,
+                effort: "high",
+                systemPrompt: DEFAULTS.DEFAULT_SYSTEM_PROMPT,
+              },
+            })),
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("resets even shared settings and drops an in-flight model answer on provider change", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    routeApi({
+      "POST /api/llm/models": () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await renderForm();
+    change("Provider", "openrouter");
+    change("Reasoning effort", "high");
+    change("Model name", "old-model");
+    fireEvent.click(screen.getAllByRole("button", { name: "Load models" })[0] as HTMLElement);
+    change("Provider", "openai");
+    expect(field("Model name").value).toBe("");
+    expect(field("Reasoning effort").value).toBe("default");
+    await act(async () => answer(jsonResponse(modelList("old-model"))));
+    expect(document.querySelectorAll("#seat-1-models option")).toHaveLength(0);
   });
 });

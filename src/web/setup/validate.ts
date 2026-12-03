@@ -7,7 +7,7 @@
 
 import { DEFAULT_RULES, validateConfig } from "../../engine/config.js";
 import type { DiscussionLimits } from "../../engine/types.js";
-import { LIMIT_KEYS, type SetupDraft, countValue } from "./draft.js";
+import { LIMIT_KEYS, type SetupDraft, countValue, integerSetting, settingShown } from "./draft.js";
 
 /** The field errors of a draft, keyed by field id (see the field id helpers), and the problems with no field. */
 export interface DraftErrors {
@@ -20,6 +20,8 @@ export const fieldId = {
   name: (index: number): string => `seat-${index + 1}-name`,
   serverUrl: (index: number): string => `seat-${index + 1}-server`,
   model: (index: number): string => `seat-${index + 1}-model`,
+  provider: (index: number): string => `seat-${index + 1}-provider`,
+  setting: (index: number, key: string): string => `seat-${index + 1}-setting-${key}`,
   limit: (key: string): string => `limit-${key}`,
   maxRetries: "max-retries",
   seed: "seed",
@@ -69,12 +71,31 @@ export function validateDraft(draft: SetupDraft): DraftErrors {
     if (seat.kind !== "llm") {
       return;
     }
-    if (!isServerUrl(seat.serverUrl)) {
+    const entry = draft.catalog.find(({ id }) => id === seat.provider);
+    if (entry === undefined) {
+      fields[fieldId.provider(index)] = `Seat ${number} has an unknown LLM provider.`;
+    }
+    if (entry?.needsServerUrl && !isServerUrl(seat.serverUrl)) {
       fields[fieldId.serverUrl(index)] =
         `Seat ${number} needs a valid server URL, such as http://localhost:33635.`;
     }
     if (seat.model.trim() === "") {
       fields[fieldId.model(index)] = `Seat ${number} needs a model id.`;
+    }
+    for (const field of entry?.settings ?? []) {
+      const raw = seat.settings[field.key];
+      const id = fieldId.setting(index, field.key);
+      const label = field.label.toLowerCase();
+      if (field.type === "select") {
+        if (!field.options.some(({ value }) => value === raw)) {
+          fields[id] = `Seat ${number} has an unknown ${label}.`;
+        }
+      } else if (settingShown(field, seat)) {
+        const value = integerSetting(raw);
+        if (value === null || value < field.min || value > field.max) {
+          fields[id] = `Seat ${number} needs a ${label} from ${field.min} to ${field.max}.`;
+        }
+      }
     }
   });
 

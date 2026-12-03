@@ -6,7 +6,14 @@
  */
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Defaults, controlRun, createRun, getDefaults } from "../api.js";
+import {
+  type Defaults,
+  type ProviderListing,
+  controlRun,
+  createRun,
+  getDefaults,
+  getProviders,
+} from "../api.js";
 import { hashForRun } from "../runHash.js";
 import { createDraft, buildSetup, newSeed, type SeatDraft, type SetupDraft } from "./draft.js";
 import { PlayerRow } from "./PlayerRow.js";
@@ -29,7 +36,7 @@ interface StartFailure {
 type DefaultsState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; defaults: Defaults };
+  | { status: "ready"; defaults: Defaults; providers: ProviderListing[] };
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -40,8 +47,8 @@ export function SetupForm({ onCreated, onRunSaved }: SetupFormProps) {
 
   const load = useCallback((): void => {
     setState({ status: "loading" });
-    getDefaults().then(
-      (defaults) => setState({ status: "ready", defaults }),
+    Promise.all([getDefaults(), getProviders()]).then(
+      ([defaults, { providers }]) => setState({ status: "ready", defaults, providers }),
       (error: unknown) => setState({ status: "error", message: messageOf(error) }),
     );
   }, []);
@@ -53,7 +60,7 @@ export function SetupForm({ onCreated, onRunSaved }: SetupFormProps) {
   if (state.status === "loading") {
     return (
       <p role="status" className="notice">
-        Loading the defaults…
+        Loading the defaults and providers…
       </p>
     );
   }
@@ -69,16 +76,24 @@ export function SetupForm({ onCreated, onRunSaved }: SetupFormProps) {
       </div>
     );
   }
-  return <DraftForm defaults={state.defaults} onCreated={onCreated} onRunSaved={onRunSaved} />;
+  return (
+    <DraftForm
+      defaults={state.defaults}
+      providers={state.providers}
+      onCreated={onCreated}
+      onRunSaved={onRunSaved}
+    />
+  );
 }
 
 interface DraftFormProps extends SetupFormProps {
   defaults: Defaults;
+  providers: ProviderListing[];
 }
 
-function DraftForm({ defaults, onCreated, onRunSaved }: DraftFormProps) {
+function DraftForm({ defaults, providers, onCreated, onRunSaved }: DraftFormProps) {
   // The seed of a new form is made once, when the form opens.
-  const [draft, setDraft] = useState<SetupDraft>(() => createDraft(defaults, newSeed()));
+  const [draft, setDraft] = useState<SetupDraft>(() => createDraft(defaults, newSeed(), providers));
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -113,7 +128,7 @@ function DraftForm({ defaults, onCreated, onRunSaved }: DraftFormProps) {
     }));
   };
 
-  /** Copies the server address, model and thinking level of one LLM seat to every other LLM seat. */
+  /** Copies the provider, server address, model and settings of one LLM seat to every other LLM seat. */
   const copyToLlm = (index: number): void => {
     setDraft((previous) => {
       const source = previous.seats[index];
@@ -129,7 +144,8 @@ function DraftForm({ defaults, onCreated, onRunSaved }: DraftFormProps) {
                 ...seat,
                 serverUrl: source.serverUrl,
                 model: source.model,
-                thinking: source.thinking,
+                provider: source.provider,
+                settings: { ...source.settings },
               },
         ),
       };
@@ -179,6 +195,7 @@ function DraftForm({ defaults, onCreated, onRunSaved }: DraftFormProps) {
             key={index}
             index={index}
             seat={seat}
+            providers={providers}
             names={names}
             errors={shownFields}
             defaultPrompt={defaults.DEFAULT_SYSTEM_PROMPT}

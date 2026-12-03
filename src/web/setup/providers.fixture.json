@@ -1,0 +1,377 @@
+[
+  {
+    "id": "llamacpp",
+    "label": "llama.cpp",
+    "group": "local",
+    "credential": {
+      "kind": "none"
+    },
+    "needsServerUrl": true,
+    "modelsHaveFreeFlag": false,
+    "settings": [
+      {
+        "type": "select",
+        "key": "thinking",
+        "label": "Thinking level",
+        "help": "How much the model may think before it replies.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default"
+          },
+          {
+            "value": "off",
+            "label": "Off"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          }
+        ],
+        "defaultValue": "default"
+      }
+    ],
+    "status": {
+      "ready": true,
+      "detail": "No credential needed"
+    }
+  },
+  {
+    "id": "openrouter",
+    "label": "OpenRouter",
+    "group": "api",
+    "credential": {
+      "kind": "env",
+      "envVar": "OPENROUTER_API_KEY"
+    },
+    "needsServerUrl": false,
+    "modelsHaveFreeFlag": true,
+    "settings": [
+      {
+        "type": "select",
+        "key": "reasoningEffort",
+        "label": "Reasoning effort",
+        "help": "How hard the model may reason before it replies. Default sends no setting, so OpenRouter decides.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default"
+          },
+          {
+            "value": "none",
+            "label": "None"
+          },
+          {
+            "value": "minimal",
+            "label": "Minimal"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          },
+          {
+            "value": "xhigh",
+            "label": "Extra high"
+          }
+        ],
+        "defaultValue": "default"
+      }
+    ],
+    "status": {
+      "ready": false,
+      "detail": "Set OPENROUTER_API_KEY in .env"
+    }
+  },
+  {
+    "id": "openai",
+    "label": "OpenAI API (Codex and GPT models)",
+    "group": "api",
+    "credential": {
+      "kind": "env",
+      "envVar": "OPENAI_API_KEY"
+    },
+    "needsServerUrl": false,
+    "modelsHaveFreeFlag": false,
+    "settings": [
+      {
+        "type": "select",
+        "key": "reasoningEffort",
+        "label": "Reasoning effort",
+        "help": "How hard the model may reason before it replies. Default sends no setting, so OpenAI decides.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default (send nothing)"
+          },
+          {
+            "value": "none",
+            "label": "None"
+          },
+          {
+            "value": "minimal",
+            "label": "Minimal"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          },
+          {
+            "value": "xhigh",
+            "label": "Extra high"
+          }
+        ],
+        "defaultValue": "default"
+      }
+    ],
+    "status": {
+      "ready": false,
+      "detail": "Set OPENAI_API_KEY in .env"
+    }
+  },
+  {
+    "id": "anthropic",
+    "label": "Anthropic API (Claude models)",
+    "group": "api",
+    "credential": {
+      "kind": "env",
+      "envVar": "ANTHROPIC_API_KEY"
+    },
+    "needsServerUrl": false,
+    "modelsHaveFreeFlag": false,
+    "settings": [
+      {
+        "type": "select",
+        "key": "thinking",
+        "label": "Extended thinking",
+        "help": "Default sends no thinking setting; choose Enabled with budget to set a token budget.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default (send nothing)"
+          },
+          {
+            "value": "disabled",
+            "label": "Disabled"
+          },
+          {
+            "value": "enabled",
+            "label": "Enabled with budget"
+          },
+          {
+            "value": "adaptive",
+            "label": "Adaptive"
+          }
+        ],
+        "defaultValue": "default"
+      },
+      {
+        "type": "integer",
+        "key": "thinkingBudget",
+        "label": "Thinking budget (tokens)",
+        "help": "The number of tokens available for extended thinking.",
+        "min": 1024,
+        "max": 64000,
+        "defaultValue": null,
+        "shownWhen": {
+          "key": "thinking",
+          "equals": "enabled"
+        }
+      },
+      {
+        "type": "select",
+        "key": "effort",
+        "label": "Effort",
+        "help": "How much effort the model should spend. Default sends no setting.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default (send nothing)"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          },
+          {
+            "value": "max",
+            "label": "Max"
+          }
+        ],
+        "defaultValue": "default"
+      }
+    ],
+    "status": {
+      "ready": false,
+      "detail": "Set ANTHROPIC_API_KEY in .env"
+    }
+  },
+  {
+    "id": "codex-subscription",
+    "label": "Codex (ChatGPT subscription)",
+    "group": "subscription",
+    "credential": {
+      "kind": "sign-in",
+      "vendor": "codex"
+    },
+    "needsServerUrl": false,
+    "modelsHaveFreeFlag": false,
+    "settings": [
+      {
+        "type": "select",
+        "key": "reasoningEffort",
+        "label": "Reasoning effort",
+        "help": "How hard the model may reason before it replies. Default sends no setting, so OpenAI decides.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default (send nothing)"
+          },
+          {
+            "value": "none",
+            "label": "None"
+          },
+          {
+            "value": "minimal",
+            "label": "Minimal"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          },
+          {
+            "value": "xhigh",
+            "label": "Extra high"
+          }
+        ],
+        "defaultValue": "default"
+      }
+    ],
+    "status": {
+      "ready": false,
+      "detail": "Not signed in"
+    }
+  },
+  {
+    "id": "claude-subscription",
+    "label": "Claude Code (Claude subscription)",
+    "group": "subscription",
+    "credential": {
+      "kind": "sign-in",
+      "vendor": "claude"
+    },
+    "needsServerUrl": false,
+    "modelsHaveFreeFlag": false,
+    "settings": [
+      {
+        "type": "select",
+        "key": "thinking",
+        "label": "Extended thinking",
+        "help": "Default sends no thinking setting; choose Enabled with budget to set a token budget.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default (send nothing)"
+          },
+          {
+            "value": "disabled",
+            "label": "Disabled"
+          },
+          {
+            "value": "enabled",
+            "label": "Enabled with budget"
+          },
+          {
+            "value": "adaptive",
+            "label": "Adaptive"
+          }
+        ],
+        "defaultValue": "default"
+      },
+      {
+        "type": "integer",
+        "key": "thinkingBudget",
+        "label": "Thinking budget (tokens)",
+        "help": "The number of tokens available for extended thinking.",
+        "min": 1024,
+        "max": 64000,
+        "defaultValue": null,
+        "shownWhen": {
+          "key": "thinking",
+          "equals": "enabled"
+        }
+      },
+      {
+        "type": "select",
+        "key": "effort",
+        "label": "Effort",
+        "help": "How much effort the model should spend. Default sends no setting.",
+        "options": [
+          {
+            "value": "default",
+            "label": "Default (send nothing)"
+          },
+          {
+            "value": "low",
+            "label": "Low"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "high",
+            "label": "High"
+          },
+          {
+            "value": "max",
+            "label": "Max"
+          }
+        ],
+        "defaultValue": "default"
+      }
+    ],
+    "status": {
+      "ready": false,
+      "detail": "Not signed in"
+    }
+  }
+]
