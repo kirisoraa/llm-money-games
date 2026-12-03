@@ -75,6 +75,10 @@ function jsonResponse(body: unknown, status = 200): Response {
  */
 function routeApi(run?: unknown): ReturnType<typeof vi.fn<(url: string) => Promise<Response>>> {
   const fetchMock = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+    if (url === "/api/auth/status") {
+      const signedOut = { signedIn: false, expires: null, error: null };
+      return jsonResponse({ codex: signedOut, claude: signedOut });
+    }
     if (url === "/api/providers") {
       return jsonResponse({ providers: [] });
     }

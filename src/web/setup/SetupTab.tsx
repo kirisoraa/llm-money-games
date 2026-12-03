@@ -4,8 +4,9 @@
  * even when its start fails. The list reloads while the tab is shown.
  */
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { RunList } from "./RunList.js";
+import { Subscriptions } from "./Subscriptions.js";
 import { SetupForm } from "./SetupForm.js";
 
 interface SetupTabProps {
@@ -18,6 +19,9 @@ interface SetupTabProps {
 export function SetupTab({ active, currentRunId, onSelectRun }: SetupTabProps) {
   const [savedCount, setSavedCount] = useState(0);
 
+  const [providerRevision, setProviderRevision] = useState(0);
+  const refreshProviders = useCallback(() => setProviderRevision((revision) => revision + 1), []);
+
   return (
     <div className="setup">
       <RunList
@@ -26,12 +30,12 @@ export function SetupTab({ active, currentRunId, onSelectRun }: SetupTabProps) {
         currentRunId={currentRunId}
         onSelectRun={onSelectRun}
       />
-      <section aria-labelledby="new-run-title" className="setup-section">
-        <h2 id="new-run-title" className="panel-title">
-          New run
-        </h2>
-        <SetupForm onRunSaved={() => setSavedCount((count) => count + 1)} onCreated={onSelectRun} />
-      </section>
+      <Subscriptions active={active} onChanged={refreshProviders} />
+      <SetupForm
+        providerRevision={providerRevision}
+        onRunSaved={() => setSavedCount((count) => count + 1)}
+        onCreated={onSelectRun}
+      />
     </div>
   );
 }

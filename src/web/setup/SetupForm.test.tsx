@@ -106,8 +106,11 @@ describe("SetupForm", () => {
     fetchMock.mockImplementation(async (url) =>
       jsonResponse(url === "/api/providers" ? { providers: PROVIDERS } : DEFAULTS),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
     await screen.findByRole("button", { name: "Create and start the run" });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "New run" }));
   });
 
   it("blocks the submit while an LLM player has no model, and marks the field", async () => {
@@ -464,8 +467,11 @@ describe("provider fields", () => {
     render(<SetupForm onCreated={() => undefined} onRunSaved={() => undefined} />);
     expect((await screen.findByRole("alert")).textContent).toBe("Catalog unavailable");
     failed = false;
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
     expect(await screen.findAllByLabelText("Provider")).toHaveLength(5);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "New run" }));
   });
 
   it("filters out paid models by default and displays vendor labels", async () => {

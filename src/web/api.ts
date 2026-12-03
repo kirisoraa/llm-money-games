@@ -183,3 +183,45 @@ export async function listModels(
   );
   return body.models;
 }
+export type SubscriptionVendor = "codex" | "claude";
+export type SignInMode = "browser" | "paste";
+export type SubscriptionStatus = {
+  signedIn: boolean;
+  expires: number | null;
+  error: string | null;
+};
+export type SignInFlow = { flowId: string; url: string; mode: SignInMode };
+export type SignInStatus =
+  | { state: "pending"; notice: string | null }
+  | { state: "done" }
+  | { state: "error"; error: string };
+
+export function getSubscriptionStatus(
+  signal?: AbortSignal,
+): Promise<Record<SubscriptionVendor, SubscriptionStatus>> {
+  return request("/api/auth/status", { signal });
+}
+
+export function startSignIn(vendor: SubscriptionVendor, mode: SignInMode): Promise<SignInFlow> {
+  return postJson(`/api/auth/${vendor}/start`, { mode });
+}
+
+export function getSignInStatus(flowId: string, signal?: AbortSignal): Promise<SignInStatus> {
+  return request(`/api/auth/flows/${encodeURIComponent(flowId)}`, { signal });
+}
+
+export function completeSignIn(
+  vendor: SubscriptionVendor,
+  flowId: string,
+  input: string,
+): Promise<{ ok: true }> {
+  return postJson(`/api/auth/${vendor}/complete`, { flowId, input });
+}
+
+export function cancelSignIn(vendor: SubscriptionVendor, flowId: string): Promise<{ ok: true }> {
+  return postJson(`/api/auth/${vendor}/cancel`, { flowId });
+}
+
+export function signOut(vendor: SubscriptionVendor): Promise<{ ok: true }> {
+  return postJson(`/api/auth/${vendor}/sign-out`, {});
+}

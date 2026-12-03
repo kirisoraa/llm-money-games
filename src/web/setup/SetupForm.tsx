@@ -5,7 +5,7 @@
  * to the created run. Nothing is sent while a field has an error.
  */
 
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Defaults,
   type ProviderListing,
@@ -21,6 +21,7 @@ import { RunOptions } from "./RunOptions.js";
 import { validateDraft } from "./validate.js";
 
 interface SetupFormProps {
+  providerRevision?: number;
   /** Called with the id of the run once it has started. The run is opened then, and not before. */
   onCreated: (id: string) => void;
   /** Called with the id of the run as soon as it is created, before it starts. The list of runs reloads then. */
@@ -42,48 +43,93 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function SetupForm({ onCreated, onRunSaved }: SetupFormProps) {
+export function SetupForm({ onCreated, onRunSaved, providerRevision = 0 }: SetupFormProps) {
   const [state, setState] = useState<DefaultsState>({ status: "loading" });
 
-  const load = useCallback((): void => {
-    setState({ status: "loading" });
-    Promise.all([getDefaults(), getProviders()]).then(
-      ([defaults, { providers }]) => setState({ status: "ready", defaults, providers }),
-      (error: unknown) => setState({ status: "error", message: messageOf(error) }),
-    );
-  }, []);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [retry, setRetry] = useState(0);
+  const [refreshError, setRefreshError] = useState<string>();
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let obsolete = false;
+    Promise.all([getDefaults(), getProviders()]).then(
+      ([defaults, { providers }]) => {
+        if (!obsolete) {
+          setState({ status: "ready", defaults, providers });
+          setRefreshError(undefined);
+        }
+      },
+      (error: unknown) => {
+        if (!obsolete) {
+          setState((previous) =>
+            previous.status === "ready" ? previous : { status: "error", message: messageOf(error) },
+          );
+          setRefreshError(messageOf(error));
+        }
+      },
+    );
+    return () => {
+      obsolete = true;
+    };
+  }, [providerRevision, retry]);
 
-  if (state.status === "loading") {
-    return (
-      <p role="status" className="notice">
-        Loading the defaults and providers…
-      </p>
-    );
-  }
-  if (state.status === "error") {
-    return (
-      <div>
-        <p role="alert" className="notice notice--alert">
-          {state.message}
-        </p>
-        <button type="button" className="button" onClick={load}>
-          Try again
-        </button>
-      </div>
-    );
-  }
+  const load = () => {
+    heading.current?.focus();
+    setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
+    setRefreshError(undefined);
+    setRetry((value) => value + 1);
+  };
+
   return (
-    <DraftForm
-      defaults={state.defaults}
-      providers={state.providers}
-      onCreated={onCreated}
-      onRunSaved={onRunSaved}
-    />
+    <section aria-labelledby="new-run-title" className="setup-section">
+      <h2 ref={heading} tabIndex={-1} id="new-run-title" className="panel-title">
+        New run
+      </h2>
+      {renderForm()}
+    </section>
   );
+
+  function renderForm() {
+    if (state.status === "loading") {
+      return (
+        <p role="status" className="notice">
+          Loading the defaults and providers…
+        </p>
+      );
+    }
+    if (state.status === "error") {
+      return (
+        <div>
+          <p role="alert" className="notice notice--alert">
+            {state.message}
+          </p>
+          <button type="button" className="button" onClick={load}>
+            Try again
+          </button>
+        </div>
+      );
+    }
+    return (
+      <>
+        {refreshError && (
+          <div>
+            <p role="alert" className="notice notice--alert">
+              Could not refresh providers: {refreshError}
+            </p>
+            <button type="button" className="button" onClick={load}>
+              Try again
+            </button>
+          </div>
+        )}
+        <DraftForm
+          defaults={state.defaults}
+          providers={state.providers}
+          onCreated={onCreated}
+          onRunSaved={onRunSaved}
+        />
+      </>
+    );
+  }
 }
 
 interface DraftFormProps extends SetupFormProps {

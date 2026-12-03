@@ -24,6 +24,10 @@ function routeApi(startStatus: number): FetchMock {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
     async (url: string, init?: RequestInit) => {
       const key = `${init?.method ?? "GET"} ${url}`;
+      if (key === "GET /api/auth/status") {
+        const signedOut = { signedIn: false, expires: null, error: null };
+        return jsonResponse({ codex: signedOut, claude: signedOut });
+      }
       if (key === "GET /api/providers") {
         return jsonResponse({ providers: [] });
       }

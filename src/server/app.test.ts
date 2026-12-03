@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ import {
   type ProviderRegistry,
 } from "../players/llm/provider.js";
 import { listedModels, registryOf } from "../players/llm/__fixtures__/registry.js";
+import { PROVIDER_CATALOG } from "../players/llm/catalog.js";
 import { NO_CREDENTIALS } from "../players/llm/registry.js";
 import type { ProviderCatalogEntry, ProviderId } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
@@ -1472,4 +1473,15 @@ describe("the auth routes", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+it("keeps the web provider fixture aligned with the server catalog", async () => {
+  const fixture = JSON.parse(
+    await readFile(new URL("../web/setup/providers.fixture.json", import.meta.url), "utf8"),
+  ) as ProviderListing[];
+  const catalog = fixture.map(({ status, ...entry }) => {
+    expect(status).toEqual({ ready: expect.any(Boolean), detail: expect.any(String) });
+    return entry;
+  });
+  expect(catalog).toEqual(PROVIDER_CATALOG);
 });
