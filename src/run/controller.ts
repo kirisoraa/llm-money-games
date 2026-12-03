@@ -530,6 +530,9 @@ export class RunController {
 
     const { result } = call;
     const checked = checkLlmReply(record.state, request, result.content);
+    const { finishReason } = result;
+    const stoppedEarly =
+      finishReason !== null && !["stop", "end_turn", "completed"].includes(finishReason);
     turn.attempts.push({
       startedAt,
       finishedAt,
@@ -537,7 +540,11 @@ export class RunController {
       messages,
       rawOutput: result.content,
       reasoning: result.reasoning,
-      error: checked.ok ? null : checked.error,
+      error: checked.ok
+        ? null
+        : stoppedEarly
+          ? `The model stopped early (${finishReason}). ${checked.error}`
+          : checked.error,
       failure: checked.ok ? null : "invalid",
       durationMs: result.durationMs,
     });

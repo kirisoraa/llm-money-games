@@ -1,7 +1,7 @@
 /** Request and output helpers shared by providers using the Messages API. */
-import { badResponse, isRecord } from "./http.js";
+import { badResponse, isRecord, parseJson } from "./http.js";
 import type { ChatMessage } from "./messages.js";
-import type { LlmResult, LlmUsage } from "./provider.js";
+import type { LlmResult, LlmUsage, ModelInfo } from "./provider.js";
 import type { AnthropicEffort, AnthropicThinking } from "./settings.js";
 
 type TextBlock = { type: "text"; text: string };
@@ -18,6 +18,7 @@ export function buildMessagesBody(
   const system: TextBlock[] = [];
   const turns: { role: "user" | "assistant"; content: TextBlock[] }[] = [];
   for (const { role, content } of messages) {
+    if (content.trim() === "") continue;
     const block: TextBlock = { type: "text", text: content };
     if (role === "system") {
       system.push(block);
@@ -101,4 +102,34 @@ export function readMessagesOutput(body: unknown): Omit<LlmResult, "durationMs">
     finishReason: stop ?? null,
     usage: readMessagesUsage(body.usage),
   };
+}
+
+/** Lists models in API order and rejects missing or repeated pagination cursors. */
+export async function listMessagesModels(
+  request: (path: string) => Promise<string>,
+): Promise<ModelInfo[]> {
+  const models: ModelInfo[] = [];
+  const cursors = new Set<string>();
+  let path = "models";
+  for (;;) {
+    const page = parseJson(await request(path));
+    if (!isRecord(page) || !Array.isArray(page.data) || typeof page.has_more !== "boolean") {
+      return badResponse("The reply has an invalid model page.");
+    }
+    for (const item of page.data as unknown[]) {
+      if (!isRecord(item) || typeof item.id !== "string" || typeof item.display_name !== "string") {
+        return badResponse("A model in the list has no text id or display name.");
+      }
+      models.push({ id: item.id, label: item.display_name, free: null });
+    }
+    if (!page.has_more) {
+      return models;
+    }
+    const cursor = page.last_id;
+    if (typeof cursor !== "string" || cursor === "" || cursors.has(cursor)) {
+      return badResponse("The model list has a missing or repeated pagination cursor.");
+    }
+    cursors.add(cursor);
+    path = `models?${new URLSearchParams({ after_id: cursor })}`;
+  }
 }

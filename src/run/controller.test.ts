@@ -11,6 +11,7 @@ import {
   getPendingRequest,
 } from "../engine/index.js";
 import { type LlmRequest, type LlmResult, ProviderError } from "../players/llm/provider.js";
+import { createProviderRegistry } from "../players/llm/registry.js";
 import { listedModels, registryOf } from "../players/llm/__fixtures__/registry.js";
 import { type MockStrategy } from "../players/mock.js";
 import { simulateRun } from "../players/simulate.js";
@@ -202,6 +203,69 @@ describe("RunController", () => {
   async function createRun(setup: RunSetup, store: RunStore): Promise<void> {
     await store.create(createRunRecord(setup, ID, NOW));
   }
+
+  it.each([
+    [
+      "max_output_tokens",
+      "{",
+      "The model stopped early (max_output_tokens). The reply is not valid JSON",
+    ],
+    ["max_tokens", "{}", 'The model stopped early (max_tokens). The field "submit" is required'],
+    ["stop", "{", "The reply is not valid JSON"],
+    ["end_turn", "{", "The reply is not valid JSON"],
+    ["completed", "{", "The reply is not valid JSON"],
+    [null, "{", "The reply is not valid JSON"],
+  ] as const)(
+    "stores the rejected Claude attempt for finish reason %s without the wire identity",
+    async (stop, reply, error) => {
+      const identity = "You are Claude Code, Anthropic's official CLI for Claude.";
+      const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+        expect(JSON.parse(init?.body as string).system).toEqual([
+          { type: "text", text: identity },
+          { type: "text", text: "You are Ann in Seat 1." },
+        ]);
+        return Response.json({ content: [{ type: "text", text: reply }], stop_reason: stop });
+      });
+      const store = new RunStore(dir);
+      const setup = llmAndMocks(0);
+      setup.limits.preChoice = 0;
+      setup.players[0] = {
+        kind: "llm",
+        name: "Ann",
+        llm: {
+          provider: "claude-subscription",
+          model: "test-model",
+          thinking: "default",
+          thinkingBudget: null,
+          effort: "default",
+          systemPrompt: DEFAULT_PROMPT,
+        },
+      };
+      await createRun(setup, store);
+      const controller = new RunController({
+        store,
+        providers: createProviderRegistry({
+          fetch,
+          credentials: {
+            apiKey: () => null,
+            subscriptionToken: async () => ({ accessToken: "test-token", accountId: null }),
+          },
+        }),
+        now: () => NOW,
+        onChange: () => {},
+      });
+      await controller.start(ID);
+      await controller.settled(ID);
+
+      const saved = await store.load(ID);
+      const attempt = saved.turns[0]?.attempts[0];
+      expect(attempt?.failure).toBe("invalid");
+      expect(attempt?.error?.startsWith(error)).toBe(true);
+      expect(attempt?.messages?.[0]).toEqual({ role: "system", content: "You are Ann in Seat 1." });
+      expect(JSON.stringify(attempt?.messages)).not.toContain(identity);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("stops after maxRetries retries with three attempts and an invalid-reply error", async () => {
     const store = new RunStore(dir);

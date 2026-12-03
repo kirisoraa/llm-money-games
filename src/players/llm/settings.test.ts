@@ -29,6 +29,7 @@ describe("the provider catalog", () => {
       "openai",
       "anthropic",
       "codex-subscription",
+      "claude-subscription",
     ]);
     expect(catalogEntry("llamacpp")).toMatchObject({
       label: "llama.cpp",
@@ -117,8 +118,21 @@ describe("the provider catalog", () => {
     expect(catalogEntry("codex-subscription")?.settings).toEqual(catalogEntry("openai")?.settings);
   });
 
+  it("offers Claude subscription sign-in with the Anthropic API settings", () => {
+    expect(catalogEntry("claude-subscription")).toMatchObject({
+      label: "Claude Code (Claude subscription)",
+      group: "subscription",
+      credential: { kind: "sign-in", vendor: "claude" },
+      needsServerUrl: false,
+      modelsHaveFreeFlag: false,
+    });
+    expect(catalogEntry("claude-subscription")?.settings).toEqual(
+      catalogEntry("anthropic")?.settings,
+    );
+  });
+
   it("returns null for a provider that the catalog does not list", () => {
-    expect(catalogEntry("claude-subscription")).toBeNull();
+    expect(catalogEntry("unknown")).toBeNull();
     expect(catalogEntry("")).toBeNull();
   });
 });
@@ -139,7 +153,7 @@ describe("validateLlmSettings", () => {
   });
 
   it("rejects a provider that the catalog does not list, and checks no catalog field for it", () => {
-    for (const provider of ["claude-subscription", "", undefined]) {
+    for (const provider of ["unknown", "", undefined]) {
       expect(validateLlmSettings(SEAT, llamacpp({ provider, thinking: "maximum" }))).toEqual([
         "Seat 1 has an unknown LLM provider.",
       ]);
@@ -234,7 +248,7 @@ describe("cleanLlmSettings", () => {
 
   it("refuses a provider that the catalog does not list", () => {
     const unknown = {
-      provider: "claude-subscription",
+      provider: "unknown",
       model: "gpt",
       systemPrompt: "P",
     } as unknown as SeatLlmSettings;

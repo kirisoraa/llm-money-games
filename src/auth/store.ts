@@ -98,7 +98,7 @@ export class AuthStore {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       return {
-        [LOAD_ERROR]: `${DAMAGED} ${error instanceof Error ? error.message : String(error)}`,
+        [LOAD_ERROR]: `The subscription auth file cannot be read: ${error instanceof Error ? error.message : String(error)}. Fix its permissions.`,
         readError: new AuthFileWriteError(error),
       };
     }

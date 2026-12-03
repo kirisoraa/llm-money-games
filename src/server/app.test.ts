@@ -572,7 +572,7 @@ describe("model list", () => {
       expect(unknown.status).toBe(400);
       expect(await unknown.json()).toEqual({
         error:
-          "The provider must be one of: llamacpp, openrouter, openai, anthropic, codex-subscription.",
+          "The provider must be one of: llamacpp, openrouter, openai, anthropic, codex-subscription, claude-subscription.",
       });
 
       const notText = await provider.app.request("/api/llm/models", json({ provider: 3 }));
@@ -1282,7 +1282,9 @@ describe("the auth routes", () => {
       const signedOut = {
         signedIn: false,
         expires: null,
-        error: expect.stringContaining("EISDIR"),
+        error: expect.stringMatching(
+          /^The subscription auth file cannot be read: EISDIR.*\. Fix its permissions\.$/,
+        ),
       };
       expect(await status.json()).toEqual({ codex: signedOut, claude: signedOut });
       const providers = await server.app.request("/api/providers");

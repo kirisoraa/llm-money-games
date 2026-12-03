@@ -5,9 +5,13 @@ it("extracts system blocks and merges adjacent user or assistant turns", () => {
   const body = buildMessagesBody(
     { model: "claude-test", thinking: "default", thinkingBudget: null, effort: "default" },
     [
+      { role: "system", content: "" },
       { role: "system", content: "S1" },
       { role: "user", content: "U1" },
       { role: "system", content: "S2" },
+      { role: "assistant", content: "" },
+      { role: "system", content: " \n" },
+      { role: "user", content: " \t" },
       { role: "user", content: "U2" },
       { role: "assistant", content: "A1" },
       { role: "assistant", content: "A2" },

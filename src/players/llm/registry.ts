@@ -5,6 +5,7 @@
  */
 
 import { createAnthropicProvider } from "./anthropic.js";
+import { createClaudeSubscriptionProvider } from "./claudeSubscription.js";
 import { createCodexSubscriptionProvider } from "./codexSubscription.js";
 import { createLlamacppProvider } from "./llamacpp.js";
 import type { FetchFunction } from "./http.js";
@@ -41,6 +42,7 @@ export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegi
   );
   providers.set("anthropic", createAnthropicProvider(deps));
   providers.set("codex-subscription", createCodexSubscriptionProvider(deps));
+  providers.set("claude-subscription", createClaudeSubscriptionProvider(deps));
   return {
     get: (id) => providers.get(id) ?? null,
   };

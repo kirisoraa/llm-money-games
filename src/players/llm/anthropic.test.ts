@@ -78,25 +78,28 @@ it.each([
   },
 );
 
-it("follows model cursors on the overridden base URL and preserves API order", async () => {
-  vi.stubEnv("ANTHROPIC_BASE_URL", "https://example.test/v1/");
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(
-      Response.json({ data: [{ id: "z/?", display_name: "Z" }], has_more: true, last_id: "z/?" }),
-    )
-    .mockResolvedValueOnce(
-      Response.json({ data: [{ id: "a", display_name: "A" }], has_more: false, last_id: "a" }),
-    );
-  await expect(createAnthropicProvider({ credentials, fetch }).listModels({})).resolves.toEqual([
-    { id: "z/?", label: "Z", free: null },
-    { id: "a", label: "A", free: null },
-  ]);
-  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
-    ["https://example.test/v1/models", "GET"],
-    ["https://example.test/v1/models?after_id=z%2F%3F", "GET"],
-  ]);
-});
+it.each(["https://example.test/", "https://example.test/v1/"])(
+  "follows model cursors on %s and preserves API order",
+  async (base) => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", base);
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: "z/?", display_name: "Z" }], has_more: true, last_id: "z/?" }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: "a", display_name: "A" }], has_more: false, last_id: "a" }),
+      );
+    await expect(createAnthropicProvider({ credentials, fetch }).listModels({})).resolves.toEqual([
+      { id: "z/?", label: "Z", free: null },
+      { id: "a", label: "A", free: null },
+    ]);
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ["https://example.test/v1/models", "GET"],
+      ["https://example.test/v1/models?after_id=z%2F%3F", "GET"],
+    ]);
+  },
+);
 
 it("rejects a repeated pagination cursor", async () => {
   const fetch = vi.fn(async () => Response.json({ data: [], has_more: true, last_id: "same" }));

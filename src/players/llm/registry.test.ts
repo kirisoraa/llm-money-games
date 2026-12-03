@@ -8,14 +8,14 @@ afterEach(() => {
 });
 
 describe("createProviderRegistry", () => {
-  it("holds llama.cpp, OpenRouter, OpenAI, Anthropic and Codex, but not Claude subscription", () => {
+  it("holds llama.cpp, OpenRouter, OpenAI, Anthropic, Codex and Claude subscription", () => {
     const registry = createProviderRegistry({ credentials: NO_CREDENTIALS });
     expect(registry.get("llamacpp")?.id).toBe("llamacpp");
     expect(registry.get("openrouter")?.id).toBe("openrouter");
     expect(registry.get("openai")?.id).toBe("openai");
     expect(registry.get("anthropic")?.id).toBe("anthropic");
     expect(registry.get("codex-subscription")?.id).toBe("codex-subscription");
-    expect(registry.get("claude-subscription")).toBeNull();
+    expect(registry.get("claude-subscription")?.id).toBe("claude-subscription");
   });
 
   it("gives the same provider object on each get", () => {
