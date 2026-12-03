@@ -115,6 +115,7 @@ async function errorOf(promise: Promise<unknown>): Promise<ProviderError> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -273,6 +274,7 @@ describe("the chat errors", () => {
   });
 
   it("maps a non-2xx answer to http, with the status and the start of the body", async () => {
+    vi.useFakeTimers();
     const fetch = answering(
       () =>
         new Response(JSON.stringify({ error: { message: "Rate limit exceeded" } }), {
@@ -280,7 +282,9 @@ describe("the chat errors", () => {
         }),
     );
     const provider = createOpenRouterProvider({ credentials: credentialsWith(KEY), fetch });
-    const error = await errorOf(provider.chat(request()));
+    const pending = errorOf(provider.chat(request()));
+    await vi.advanceTimersByTimeAsync(14_000);
+    const error = await pending;
     expect(error.kind).toBe("http");
     expect(error.status).toBe(429);
     expect(error.message).toContain("HTTP 429");
@@ -366,6 +370,26 @@ describe("the key", () => {
     expect(unreachable.message).not.toContain(KEY);
   });
 
+  it.each(["chat HTTP error", "chat error in a 200 response", "model list HTTP error"])(
+    "redacts the reflected key before truncating a %s",
+    async (scenario) => {
+      const message = `${"x".repeat(290)} ${KEY}`;
+      const inBody = scenario === "chat error in a 200 response";
+      const fetch = answering(() =>
+        inBody ? Response.json({ error: { message } }) : new Response(message, { status: 500 }),
+      );
+      const provider = createOpenRouterProvider({ credentials: credentialsWith(KEY), fetch });
+      const error = await errorOf(
+        scenario === "model list HTTP error" ? provider.listModels({}) : provider.chat(request()),
+      );
+      expect(error.kind).toBe(inBody ? "bad-response" : "http");
+      expect(error.message).toContain("[key]");
+      for (let start = 0; start <= KEY.length - 8; start++) {
+        expect(error.message).not.toContain(KEY.slice(start, start + 8));
+      }
+    },
+  );
+
   it("never puts the key in the message of a model list error", async () => {
     const fetch = answering(() => new Response(`Denied ${KEY}`, { status: 500 }));
     const provider = createOpenRouterProvider({ credentials: credentialsWith(KEY), fetch });
@@ -375,6 +399,20 @@ describe("the key", () => {
 });
 
 describe("listModels", () => {
+  it("reports a model-list HTTP 503 without retrying", async () => {
+    vi.useFakeTimers();
+    const fetch = answering(() => new Response("Loading", { status: 503 }));
+    const provider = createOpenRouterProvider({ credentials: credentialsWith(KEY), fetch });
+    const result = expect(provider.listModels({})).rejects.toMatchObject({
+      kind: "http",
+      status: 503,
+      message: "The server answered HTTP 503: Loading",
+    });
+    await vi.runAllTimersAsync();
+    await result;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("gets the public model list, sends the key when there is one, and reads the labels", async () => {
     const fetch = answering(() =>
       jsonResponse({

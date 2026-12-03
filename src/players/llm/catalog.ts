@@ -17,8 +17,8 @@ const LLAMACPP_THINKING: { value: ThinkingLevel; label: string }[] = [
   { value: "high", label: "High" },
 ];
 
-/** The reasoning efforts of OpenRouter, in the order the setup form shows them. `default` sends no reasoning field. */
-const OPENROUTER_EFFORT: { value: OpenAIEffort; label: string }[] = [
+/** The reasoning efforts of OpenRouter and OpenAI, in the order the setup form shows them. `default` sends no reasoning field. */
+const REASONING_EFFORT: { value: OpenAIEffort; label: string }[] = [
   { value: "default", label: "Default" },
   { value: "none", label: "None" },
   { value: "minimal", label: "Minimal" },
@@ -60,7 +60,27 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
         key: "reasoningEffort",
         label: "Reasoning effort",
         help: "How hard the model may reason before it replies. Default sends no setting, so OpenRouter decides.",
-        options: OPENROUTER_EFFORT,
+        options: REASONING_EFFORT,
+        defaultValue: "default",
+      },
+    ],
+  },
+  {
+    id: "openai",
+    label: "OpenAI API (Codex and GPT models)",
+    group: "api",
+    credential: { kind: "env", envVar: "OPENAI_API_KEY" },
+    needsServerUrl: false,
+    modelsHaveFreeFlag: false,
+    settings: [
+      {
+        type: "select",
+        key: "reasoningEffort",
+        label: "Reasoning effort",
+        help: "How hard the model may reason before it replies. Default sends no setting, so OpenAI decides.",
+        options: REASONING_EFFORT.map((option) =>
+          option.value === "default" ? { ...option, label: "Default (send nothing)" } : option,
+        ),
         defaultValue: "default",
       },
     ],

@@ -79,7 +79,7 @@ describe("validateRunSetup", () => {
 
   it("rejects an LLM player with an unknown provider", () => {
     const players = mockPlayers();
-    players[0] = llmPlayer({ provider: "openai" });
+    players[0] = llmPlayer({ provider: "codex-subscription" });
     // The catalog fields belong to the provider, so none of them is checked for an unknown provider.
     expect(validateRunSetup(setup({ players }))).toEqual(["Seat 1 has an unknown LLM provider."]);
   });

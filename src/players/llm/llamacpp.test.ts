@@ -110,6 +110,7 @@ async function errorOf(promise: Promise<unknown>): Promise<ProviderError> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -249,8 +250,11 @@ describe("the error kinds of chat", () => {
   });
 
   it("maps a non-2xx answer to http, with the status and a body excerpt", async () => {
+    vi.useFakeTimers();
     stubFetch(async () => new Response("  the   model\n is busy ", { status: 503 }));
-    const error = await errorOf(llamacppProvider.chat(request()));
+    const pending = errorOf(llamacppProvider.chat(request()));
+    await vi.advanceTimersByTimeAsync(14_000);
+    const error = await pending;
     expect(error.kind).toBe("http");
     expect(error.status).toBe(503);
     expect(error.message).toBe("The server answered HTTP 503: the model is busy");
@@ -265,8 +269,11 @@ describe("the error kinds of chat", () => {
   });
 
   it("says when an error answer has no body", async () => {
+    vi.useFakeTimers();
     stubFetch(async () => new Response("", { status: 502 }));
-    const error = await errorOf(llamacppProvider.chat(request()));
+    const pending = errorOf(llamacppProvider.chat(request()));
+    await vi.advanceTimersByTimeAsync(14_000);
+    const error = await pending;
     expect(error.message).toBe("The server answered HTTP 502 with no body");
   });
 
@@ -343,6 +350,20 @@ describe("the error kinds of chat", () => {
 });
 
 describe("listModels", () => {
+  it("reports a model-list HTTP 503 without retrying", async () => {
+    vi.useFakeTimers();
+    const fetch = stubFetch(async () => new Response("Loading", { status: 503 }));
+    const provider = llamacppProvider;
+    const result = expect(provider.listModels({ serverUrl: URL_BASE })).rejects.toMatchObject({
+      kind: "http",
+      status: 503,
+      message: "The server answered HTTP 503: Loading",
+    });
+    await vi.runAllTimersAsync();
+    await result;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("reads GET /v1/models and returns the ids in the server's order", async () => {
     const mock = stubFetch(async () =>
       jsonResponse({

@@ -22,8 +22,8 @@ function llamacpp(overrides: Record<string, unknown> = {}): Record<string, unkno
 }
 
 describe("the provider catalog", () => {
-  it("lists llama.cpp and OpenRouter, with the settings of the setup form", () => {
-    expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual(["llamacpp", "openrouter"]);
+  it("lists llama.cpp, OpenRouter and OpenAI, with the settings of the setup form", () => {
+    expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual(["llamacpp", "openrouter", "openai"]);
     expect(catalogEntry("llamacpp")).toMatchObject({
       label: "llama.cpp",
       group: "local",
@@ -68,8 +68,40 @@ describe("the provider catalog", () => {
     ]);
   });
 
+  it("lists OpenAI as an API provider with its key variable and the reasoning efforts", () => {
+    expect(catalogEntry("openai")).toMatchObject({
+      label: "OpenAI API (Codex and GPT models)",
+      group: "api",
+      credential: { kind: "env", envVar: "OPENAI_API_KEY" },
+      needsServerUrl: false,
+      modelsHaveFreeFlag: false,
+    });
+    const fields = catalogEntry("openai")?.settings;
+    expect(fields).toHaveLength(1);
+    const field = fields?.[0];
+    expect(field).toMatchObject({
+      type: "select",
+      key: "reasoningEffort",
+      label: "Reasoning effort",
+      defaultValue: "default",
+    });
+    expect(field?.type === "select" ? field.options[0] : null).toEqual({
+      value: "default",
+      label: "Default (send nothing)",
+    });
+    expect(field?.type === "select" ? field.options.map(({ value }) => value) : []).toEqual([
+      "default",
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ]);
+  });
+
   it("returns null for a provider that the catalog does not list", () => {
-    expect(catalogEntry("openai")).toBeNull();
+    expect(catalogEntry("codex-subscription")).toBeNull();
     expect(catalogEntry("")).toBeNull();
   });
 });
@@ -90,7 +122,7 @@ describe("validateLlmSettings", () => {
   });
 
   it("rejects a provider that the catalog does not list, and checks no catalog field for it", () => {
-    for (const provider of ["openai", "anthropic", "", undefined]) {
+    for (const provider of ["codex-subscription", "anthropic", "", undefined]) {
       expect(validateLlmSettings(SEAT, llamacpp({ provider, thinking: "maximum" }))).toEqual([
         "Seat 1 has an unknown LLM provider.",
       ]);
@@ -185,7 +217,7 @@ describe("cleanLlmSettings", () => {
 
   it("refuses a provider that the catalog does not list", () => {
     const unknown = {
-      provider: "openai",
+      provider: "codex-subscription",
       model: "gpt",
       systemPrompt: "P",
     } as unknown as SeatLlmSettings;

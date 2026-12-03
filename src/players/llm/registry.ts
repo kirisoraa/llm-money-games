@@ -6,6 +6,7 @@
 
 import { createLlamacppProvider } from "./llamacpp.js";
 import type { FetchFunction } from "./http.js";
+import { createOpenAIProvider } from "./openai.js";
 import { createOpenRouterProvider } from "./openrouter.js";
 import {
   type CredentialSource,
@@ -22,7 +23,7 @@ export interface ProviderRegistryDeps {
 }
 
 /**
- * Creates the registry. It holds llama.cpp and OpenRouter, so `get` returns null for every other id. A provider
+ * Creates the registry. It holds llama.cpp, OpenRouter and OpenAI, so `get` returns null for every other id. A provider
  * that is added later is registered here, with the credential source of the deps.
  */
 export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegistry {
@@ -31,6 +32,10 @@ export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegi
   providers.set(
     "openrouter",
     createOpenRouterProvider({ credentials: deps.credentials, fetch: deps.fetch }),
+  );
+  providers.set(
+    "openai",
+    createOpenAIProvider({ credentials: deps.credentials, fetch: deps.fetch }),
   );
   return {
     get: (id) => providers.get(id) ?? null,

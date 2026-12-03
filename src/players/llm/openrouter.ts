@@ -94,6 +94,11 @@ function headersOf(key: string | null): Record<string, string> {
   return key === null ? { ...APP_HEADERS } : { ...APP_HEADERS, Authorization: `Bearer ${key}` };
 }
 
+/** Removes the key before an error excerpt is shortened. */
+function redactKey(key: string | null): (text: string) => string {
+  return (text) => (key === null ? text : text.split(key).join("[key]"));
+}
+
 /**
  * The error that a failed call reports. A 401 or 403 answer is an `auth` error, and its message names the
  * variable and carries no part of the body. Any other ProviderError keeps its kind, and the key is taken out
@@ -110,16 +115,19 @@ function safeError(error: unknown, key: string | null): unknown {
       error.status,
     );
   }
-  const message = key === null ? error.message : error.message.split(key).join("[key]");
+  const message = redactKey(key)(error.message);
   return new ProviderError(error.kind, message, error.status);
 }
 
 /** Reads the first choice of a chat completion. The content must be text, and the reasoning is read when given. */
-function readChatBody(text: string): Omit<LlmResult, "durationMs"> {
+function readChatBody(
+  text: string,
+  redact: (text: string) => string,
+): Omit<LlmResult, "durationMs"> {
   const body = parseJson(text);
   if (isRecord(body) && isRecord(body.error)) {
     const message = typeof body.error.message === "string" ? body.error.message : "";
-    return badResponse(`The server's answer carries an error${bodyNote(message)}`);
+    return badResponse(`The server's answer carries an error${bodyNote(redact(message))}`);
   }
   const choice = isRecord(body) && Array.isArray(body.choices) ? body.choices[0] : undefined;
   if (!isRecord(choice) || !isRecord(choice.message)) {
@@ -189,6 +197,7 @@ export function createOpenRouterProvider(options: OpenRouterOptions): LlmProvide
         throw new ProviderError("auth", `Set ${OPENROUTER_KEY_VARIABLE} in .env.`);
       }
       const started = performance.now();
+      const redact = redactKey(key);
       try {
         const text = await send(
           fetcher,
@@ -198,9 +207,9 @@ export function createOpenRouterProvider(options: OpenRouterOptions): LlmProvide
             headers: headersOf(key),
             body: JSON.stringify(buildChatBody(req)),
           },
-          { signal: req.signal, timeoutMs },
+          { signal: req.signal, timeoutMs, redact },
         );
-        return { ...readChatBody(text), durationMs: performance.now() - started };
+        return { ...readChatBody(text, redact), durationMs: performance.now() - started };
       } catch (error) {
         throw safeError(error, key);
       }
@@ -214,7 +223,7 @@ export function createOpenRouterProvider(options: OpenRouterOptions): LlmProvide
           fetcher,
           MODELS_URL,
           { method: "GET", headers: headersOf(key) },
-          { signal, timeoutMs: DEFAULT_TIMEOUT_MS },
+          { signal, timeoutMs: DEFAULT_TIMEOUT_MS, retry: false, redact: redactKey(key) },
         );
         return readModels(text);
       } catch (error) {

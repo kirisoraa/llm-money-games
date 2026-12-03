@@ -165,7 +165,7 @@ export function createLlamacppProvider(options: LlamacppOptions = {}): LlmProvid
         fetcher,
         url,
         { method: "GET" },
-        { signal, timeoutMs: DEFAULT_TIMEOUT_MS },
+        { signal, timeoutMs: DEFAULT_TIMEOUT_MS, retry: false },
       );
       // The label is the id: llama.cpp gives no display name, and it does not say whether a model is free.
       return readModelIds(text).map((id) => ({ id, label: id, free: null }));
