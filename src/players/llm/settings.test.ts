@@ -22,8 +22,13 @@ function llamacpp(overrides: Record<string, unknown> = {}): Record<string, unkno
 }
 
 describe("the provider catalog", () => {
-  it("lists llama.cpp, OpenRouter and OpenAI, with the settings of the setup form", () => {
-    expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual(["llamacpp", "openrouter", "openai"]);
+  it("lists llama.cpp, OpenRouter, OpenAI and Anthropic, with the settings of the setup form", () => {
+    expect(PROVIDER_CATALOG.map((entry) => entry.id)).toEqual([
+      "llamacpp",
+      "openrouter",
+      "openai",
+      "anthropic",
+    ]);
     expect(catalogEntry("llamacpp")).toMatchObject({
       label: "llama.cpp",
       group: "local",
@@ -122,7 +127,7 @@ describe("validateLlmSettings", () => {
   });
 
   it("rejects a provider that the catalog does not list, and checks no catalog field for it", () => {
-    for (const provider of ["codex-subscription", "anthropic", "", undefined]) {
+    for (const provider of ["codex-subscription", "claude-subscription", "", undefined]) {
       expect(validateLlmSettings(SEAT, llamacpp({ provider, thinking: "maximum" }))).toEqual([
         "Seat 1 has an unknown LLM provider.",
       ]);
@@ -242,5 +247,32 @@ describe("providerSettingsOf", () => {
       thinking: "off",
     });
     expect(seat.systemPrompt).toBe("secret prompt");
+  });
+});
+
+describe("Anthropic thinking budget", () => {
+  const seat = {
+    provider: "anthropic",
+    model: "claude-test",
+    thinking: "default",
+    effort: "default",
+    systemPrompt: "P",
+  } as const;
+
+  it("rejects enabled thinking without a budget", () => {
+    expect(validateLlmSettings("Seat 1", { ...seat, thinking: "enabled" })).toEqual([
+      "Seat 1 needs a thinking budget (tokens) from 1024 to 64000.",
+    ]);
+    expect(
+      validateLlmSettings("Seat 1", { ...seat, thinking: "enabled", thinkingBudget: 64000 }),
+    ).toEqual([]);
+  });
+
+  it("saves a missing or undefined hidden budget as null", () => {
+    for (const input of [seat, { ...seat, thinkingBudget: undefined }]) {
+      expect(validateLlmSettings("Seat 1", input)).toEqual([]);
+      const saved = JSON.stringify(cleanLlmSettings(input as SeatLlmSettings));
+      expect(JSON.parse(saved)).toStrictEqual({ ...seat, thinkingBudget: null });
+    }
   });
 });

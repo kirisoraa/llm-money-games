@@ -180,7 +180,7 @@ export function cleanLlmSettings(llm: SeatLlmSettings): SeatLlmSettings {
     kept.serverUrl = source.serverUrl;
   }
   for (const field of entry.settings) {
-    kept[field.key] = source[field.key];
+    kept[field.key] = field.type === "integer" ? (source[field.key] ?? null) : source[field.key];
   }
   return kept as SeatLlmSettings;
 }

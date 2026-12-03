@@ -1,8 +1,4 @@
-/**
- * The generic checks of settings.ts for catalog fields that no provider uses yet: an integer field with a
- * `shownWhen`, and a provider that needs no server address. The catalog is replaced by a fake one here, so
- * the real catalog stays the llama.cpp list that the other tests check.
- */
+/** Tests the generic settings checks with an isolated catalog fixture. */
 
 import { describe, expect, it, vi } from "vitest";
 import {

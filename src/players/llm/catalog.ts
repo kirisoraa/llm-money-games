@@ -85,6 +85,53 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
       },
     ],
   },
+  {
+    id: "anthropic",
+    label: "Anthropic API (Claude models)",
+    group: "api",
+    credential: { kind: "env", envVar: "ANTHROPIC_API_KEY" },
+    needsServerUrl: false,
+    modelsHaveFreeFlag: false,
+    settings: [
+      {
+        type: "select",
+        key: "thinking",
+        label: "Extended thinking",
+        help: "Default sends no thinking setting; choose Enabled with budget to set a token budget.",
+        options: [
+          { value: "default", label: "Default (send nothing)" },
+          { value: "disabled", label: "Disabled" },
+          { value: "enabled", label: "Enabled with budget" },
+          { value: "adaptive", label: "Adaptive" },
+        ],
+        defaultValue: "default",
+      },
+      {
+        type: "integer",
+        key: "thinkingBudget",
+        label: "Thinking budget (tokens)",
+        help: "The number of tokens available for extended thinking.",
+        min: 1024,
+        max: 64000,
+        defaultValue: null,
+        shownWhen: { key: "thinking", equals: "enabled" },
+      },
+      {
+        type: "select",
+        key: "effort",
+        label: "Effort",
+        help: "How much effort the model should spend. Default sends no setting.",
+        options: [
+          { value: "default", label: "Default (send nothing)" },
+          { value: "low", label: "Low" },
+          { value: "medium", label: "Medium" },
+          { value: "high", label: "High" },
+          { value: "max", label: "Max" },
+        ],
+        defaultValue: "default",
+      },
+    ],
+  },
 ];
 
 /** The catalog entry of a provider id, or null when the catalog does not list the id. */

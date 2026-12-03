@@ -9,12 +9,13 @@ afterEach(() => {
 });
 
 describe("createProviderRegistry", () => {
-  it("holds llama.cpp, OpenRouter and OpenAI, and no other provider in this version", () => {
+  it("holds llama.cpp, OpenRouter, OpenAI and Anthropic, and no other provider in this version", () => {
     const registry = createProviderRegistry({ credentials: NO_CREDENTIALS });
     expect(registry.get("llamacpp")?.id).toBe("llamacpp");
     expect(registry.get("openrouter")?.id).toBe("openrouter");
     expect(registry.get("openai")?.id).toBe("openai");
-    const others: ProviderId[] = ["codex-subscription", "anthropic", "claude-subscription"];
+    expect(registry.get("anthropic")?.id).toBe("anthropic");
+    const others: ProviderId[] = ["codex-subscription", "claude-subscription"];
     for (const id of others) {
       expect(registry.get(id)).toBeNull();
     }

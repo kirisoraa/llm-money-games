@@ -4,6 +4,7 @@
  * own: the network calls are in the providers.
  */
 
+import { createAnthropicProvider } from "./anthropic.js";
 import { createLlamacppProvider } from "./llamacpp.js";
 import type { FetchFunction } from "./http.js";
 import { createOpenAIProvider } from "./openai.js";
@@ -23,7 +24,7 @@ export interface ProviderRegistryDeps {
 }
 
 /**
- * Creates the registry. It holds llama.cpp, OpenRouter and OpenAI, so `get` returns null for every other id. A provider
+ * Creates the registry. It holds llama.cpp, OpenRouter, OpenAI and Anthropic. A provider
  * that is added later is registered here, with the credential source of the deps.
  */
 export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegistry {
@@ -37,6 +38,7 @@ export function createProviderRegistry(deps: ProviderRegistryDeps): ProviderRegi
     "openai",
     createOpenAIProvider({ credentials: deps.credentials, fetch: deps.fetch }),
   );
+  providers.set("anthropic", createAnthropicProvider(deps));
   return {
     get: (id) => providers.get(id) ?? null,
   };

@@ -564,7 +564,7 @@ describe("model list", () => {
       );
       expect(unknown.status).toBe(400);
       expect(await unknown.json()).toEqual({
-        error: "The provider must be one of: llamacpp, openrouter, openai.",
+        error: "The provider must be one of: llamacpp, openrouter, openai, anthropic.",
       });
 
       const notText = await provider.app.request("/api/llm/models", json({ provider: 3 }));
