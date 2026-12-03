@@ -1,6 +1,12 @@
+export class TokenHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`OAuth token request failed (HTTP ${status}).`);
+  }
+}
+
 /** Never include response bodies in errors: even malformed responses can contain tokens. */
 export async function readTokenResponse(response: Response, now: number, skew = 0) {
-  if (!response.ok) throw new Error(`OAuth token request failed (HTTP ${response.status}).`);
+  if (!response.ok) throw new TokenHttpError(response.status);
   const data: unknown = await response.json().catch(() => null);
   if (data && typeof data === "object") {
     const { access_token, refresh_token, expires_in } = data as Record<string, unknown>;

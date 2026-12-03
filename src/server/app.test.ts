@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthStore } from "../auth/store.js";
+import { SignInFlows } from "../auth/flows.js";
 import { DEFAULT_LIMITS, type Seat, getPendingRequest, getPlayerView } from "../engine/index.js";
 import {
   type LlmProvider,
@@ -71,6 +73,8 @@ function fakeProvider(
 
 interface Harness {
   app: ReturnType<typeof createApp>;
+  authStore: AuthStore;
+  signInFlows: SignInFlows;
   controller: RunController;
   store: RunStore;
   events: RunEvents;
@@ -88,13 +92,16 @@ interface HarnessOptions {
 async function harness(options: HarnessOptions = {}) {
   const dir = await mkdtemp(join(tmpdir(), "run-server-"));
   const provider = fakeProvider(options.listModels);
-  const { store, events, controller } = createServerContext({
+  const { store, events, controller, authStore, signInFlows } = createServerContext({
     runsDir: dir,
+    authStore: new AuthStore(join(dir, "auth.json")),
     providers: registryOf(provider),
   });
   const app = createApp({
     controller,
     store,
+    authStore,
+    signInFlows,
     providers: registryOf(provider),
     credentials: NO_CREDENTIALS,
     events,
@@ -102,7 +109,7 @@ async function harness(options: HarnessOptions = {}) {
     allowedHosts: options.allowedHosts,
     modelListTimeoutMs: options.modelListTimeoutMs,
   });
-  return { app, controller, store, events, dir } satisfies Harness;
+  return { app, controller, store, events, dir, authStore, signInFlows } satisfies Harness;
 }
 
 function json(body: unknown): RequestInit {
@@ -741,7 +748,10 @@ describe("internal errors", () => {
       now: () => new Date(),
       onChange: () => undefined,
     });
+    const authStore = new AuthStore(join(dir, "auth.json"));
     const app = createApp({
+      authStore,
+      signInFlows: new SignInFlows(authStore),
       controller,
       store,
       providers: registryOf(provider),
@@ -835,6 +845,8 @@ describe("the Host header", () => {
   it("refuses to start with an allowed host that is not a host name", () => {
     expect(() =>
       createApp({
+        authStore: h.authStore,
+        signInFlows: h.signInFlows,
         controller: h.controller,
         store: h.store,
         providers: registryOf(fakeProvider()),
@@ -1059,21 +1071,26 @@ async function providersServer(options: {
   providers: ProviderRegistry;
   env: NodeJS.ProcessEnv;
   catalog?: ProviderCatalogEntry[];
+  tokenFetch?: typeof fetch;
 }) {
   const dir = await mkdtemp(join(tmpdir(), "run-providers-"));
-  const { store, events, controller } = createServerContext({
+  const { store, events, controller, authStore, signInFlows } = createServerContext({
     runsDir: dir,
+    authStore: new AuthStore(join(dir, "auth.json")),
     providers: options.providers,
+    tokenFetch: options.tokenFetch,
   });
   const app = createApp({
     controller,
     store,
+    authStore,
+    signInFlows,
     providers: options.providers,
-    credentials: createEnvCredentials(options.env),
+    credentials: createEnvCredentials(options.env, authStore, options.tokenFetch),
     catalog: options.catalog,
     events,
   });
-  return { app, dir };
+  return { app, dir, authStore };
 }
 
 describe("the providers route", () => {
@@ -1168,13 +1185,16 @@ describe("the providers route", () => {
   it("lists llama.cpp, ready, from the built-in catalog", async () => {
     const dir = await mkdtemp(join(tmpdir(), "run-providers-"));
     try {
-      const { store, events, controller } = createServerContext({
+      const { store, events, controller, authStore, signInFlows } = createServerContext({
         runsDir: dir,
+        authStore: new AuthStore(join(dir, "auth.json")),
         providers: registryOf(fakeProvider()),
       });
       const app = createApp({
         controller,
         store,
+        authStore,
+        signInFlows,
         providers: registryOf(fakeProvider()),
         credentials: NO_CREDENTIALS,
         events,
@@ -1242,5 +1262,95 @@ describe("the server started by main.ts", () => {
       'PORT must be a whole number from 0 to 65535, not "70000".',
     );
     expect(() => configFromEnv({ PORT: "http" })).toThrow("PORT must be");
+  });
+});
+
+describe("the auth routes", () => {
+  it("signs in through paste, reports readiness, and signs out without exposing tokens", async () => {
+    const access = "planted-access-4325";
+    const refresh = "planted-refresh-3367";
+    const tokenFetch = vi.fn<typeof fetch>(async (_url, options) => {
+      const body: unknown = JSON.parse(String(options?.body));
+      expect(body).toMatchObject({ grant_type: "authorization_code", code: "accepted" });
+      return Response.json({ access_token: access, refresh_token: refresh, expires_in: 3600 });
+    });
+    const { app, dir, authStore } = await providersServer({
+      providers: registryWith("claude-subscription"),
+      catalog: [entryOf("claude-subscription", { kind: "sign-in", vendor: "claude" })],
+      env: {},
+      tokenFetch,
+    });
+    const request = async (path: string, expected = 200, init?: RequestInit): Promise<unknown> => {
+      const response = await app.request(path, init);
+      const text = await response.text();
+      expect(text).not.toContain(access);
+      expect(text).not.toContain(refresh);
+      expect(response.status, text).toBe(expected);
+      return JSON.parse(text) as unknown;
+    };
+    const signedOut = { signedIn: false, expires: null, error: null };
+    try {
+      expect(await request("/api/auth/status")).toEqual({ codex: signedOut, claude: signedOut });
+      const start = "/api/auth/claude/start";
+      await request(start, 403, {
+        ...json({ mode: "paste" }),
+        headers: { "content-type": "application/json", origin: "https://other.example" },
+      });
+      await request(start, 403, {
+        ...json({ mode: "paste" }),
+        headers: { "content-type": "application/json", host: "other.example" },
+      });
+      await request(start, 415, { method: "POST", body: "{}" });
+      await request("/api/auth/unknown/start", 404, json({ mode: "paste" }));
+      await request(start, 400, json({ mode: "invalid" }));
+      const flow = (await request(start, 200, json({ mode: "paste" }))) as {
+        flowId: string;
+        mode: string;
+        url: string;
+      };
+      expect(flow.mode).toBe("paste");
+      const poll = `/api/auth/flows/${flow.flowId}`;
+      expect(await request(poll)).toEqual({ state: "pending", notice: null });
+      await request("/api/auth/codex/cancel", 404, json({ flowId: flow.flowId }));
+      await request(
+        "/api/auth/claude/complete",
+        400,
+        json({ flowId: flow.flowId, input: `code=x&error=denied&error_description=${access}` }),
+      );
+      const state = new URL(flow.url).searchParams.get("state");
+      await request(
+        "/api/auth/claude/complete",
+        200,
+        json({ flowId: flow.flowId, input: `accepted#${state}` }),
+      );
+      expect(tokenFetch).toHaveBeenCalledTimes(1);
+      expect(authStore.read("claude")).toMatchObject({ access, refresh });
+      expect(await request(poll)).toEqual({ state: "done" });
+      expect(await request("/api/auth/status")).toEqual({
+        codex: signedOut,
+        claude: { signedIn: true, expires: expect.any(Number), error: null },
+      });
+      expect(await request("/api/providers")).toMatchObject({
+        providers: [{ id: "claude-subscription", status: { ready: true, detail: "Signed in" } }],
+      });
+      const pending = (await request(start, 200, json({ mode: "paste" }))) as { flowId: string };
+      await request("/api/auth/claude/cancel", 200, json({ flowId: pending.flowId }));
+      expect(await request(`/api/auth/flows/${pending.flowId}`)).toEqual({
+        state: "error",
+        error: "Sign-in cancelled.",
+      });
+      await request("/api/auth/claude/sign-out", 200, json({}));
+      expect(await request("/api/auth/status")).toEqual({ codex: signedOut, claude: signedOut });
+      expect(await request("/api/providers")).toMatchObject({
+        providers: [{ status: { ready: false, detail: "Not signed in" } }],
+      });
+      await writeFile(join(dir, "auth.json"), `broken ${refresh}`);
+      expect(await request("/api/auth/status")).toEqual({
+        codex: { ...signedOut, error: expect.stringContaining("auth file is damaged") },
+        claude: { ...signedOut, error: expect.stringContaining("auth file is damaged") },
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -24,6 +24,7 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { AuthStore } from "../auth/store.js";
 import {
   type FinalResult,
   type GameState,
@@ -626,7 +627,9 @@ async function main(): Promise<void> {
   process.exitCode = await runCli(process.argv.slice(2), {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-    providers: createProviderRegistry({ credentials: createEnvCredentials(process.env) }),
+    providers: createProviderRegistry({
+      credentials: createEnvCredentials(process.env, new AuthStore()),
+    }),
     signal: interrupt.signal,
   });
 }

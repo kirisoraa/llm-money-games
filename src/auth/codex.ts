@@ -6,11 +6,15 @@ export const CODEX_PORT = 1455;
 export const CODEX_PATH = "/auth/callback";
 const REDIRECT_URI = `http://localhost:${CODEX_PORT}${CODEX_PATH}`;
 
-export function codexAuthorizeUrl(challenge: string, state: string): string {
+export function codexAuthorizeUrl(
+  challenge: string,
+  state: string,
+  redirectUri = REDIRECT_URI,
+): string {
   const params = new URLSearchParams({
     response_type: "code",
     client_id: CLIENT_ID,
-    redirect_uri: REDIRECT_URI,
+    redirect_uri: redirectUri,
     scope: "openid profile email offline_access",
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -41,13 +45,14 @@ export function exchangeCodex(
   verifier: string,
   signal?: AbortSignal,
   fetcher = fetch,
+  redirectUri = REDIRECT_URI,
 ) {
   return requestToken(
     {
       grant_type: "authorization_code",
       code,
       code_verifier: verifier,
-      redirect_uri: REDIRECT_URI,
+      redirect_uri: redirectUri,
     },
     signal,
     fetcher,

@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import {
   existsSync,
   mkdirSync,
@@ -13,10 +14,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderError } from "../players/llm/provider.js";
 import { AuthStore } from "./store.js";
 
+vi.mock(import("node:fs"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, fsyncSync: vi.fn(actual.fsyncSync) };
+});
+
 const codex = { access: "old", refresh: "refresh", expires: 1000, accountId: "account" };
 const claude = { access: "other", refresh: "other-refresh", expires: 2000 };
 const renewed = { ...codex, access: "new", refresh: "rotated", expires: 90_000 };
-const signedOut = { signedIn: false, expires: null };
+const signedOut = { signedIn: false, expires: null, error: null };
 
 function pendingRefresh() {
   let resolve!: (credential: typeof renewed) => void;
@@ -36,6 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(fs.fsyncSync).mockReset();
   vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
@@ -51,8 +58,8 @@ describe("AuthStore", () => {
     expect(reopened.read("claude")).toEqual(claude);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ version: 1, codex, claude });
     expect(reopened.status()).toEqual({
-      codex: { signedIn: true, expires: codex.expires },
-      claude: { signedIn: true, expires: claude.expires },
+      codex: { signedIn: true, expires: codex.expires, error: null },
+      claude: { signedIn: true, expires: claude.expires, error: null },
     });
     reopened.remove("codex");
     expect(store.read("codex")).toBeNull();
@@ -82,20 +89,40 @@ describe("AuthStore", () => {
     );
   });
 
-  it.each(["{not JSON", '{"version":1,"codex":{"access":"secret"}}'])(
-    "reports a damaged file as signed out and preserves it until save (%s)",
-    async (damaged) => {
-      const report = vi.spyOn(console, "error").mockImplementation(() => {});
-      mkdirSync(dirname(path));
+  it("reports damage for both vendors, logs only once across stores, and preserves the file until save", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    mkdirSync(dirname(path));
+    const status = { ...signedOut, error: expect.stringContaining("auth file is damaged") };
+    for (const damaged of ["{not JSON", '{"version":1,"codex":{"access":"secret"}}']) {
       writeFileSync(path, damaged);
-      expect(store.status()).toEqual({ codex: signedOut, claude: signedOut });
-      expect(report).toHaveBeenCalledWith(expect.stringContaining("auth file is damaged"));
+      expect(store.status()).toEqual({ codex: status, claude: status });
+      expect(new AuthStore(path).status()).toEqual({ codex: status, claude: status });
       const refresh = vi.fn(async () => renewed);
       await expect(store.accessToken("codex", refresh, 0)).rejects.toMatchObject({ kind: "auth" });
       expect(refresh).not.toHaveBeenCalled();
       store.remove("codex");
       expect(readFileSync(path, "utf8")).toBe(damaged);
+    }
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("auth file is damaged"));
+    store.save("codex", codex);
+    expect(store.read("codex")).toEqual(codex);
+    expect(store.status().codex.error).toBeNull();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "flushes the directory after rename on a best-effort basis",
+    async () => {
+      const { fsyncSync: originalSync } = await vi.importActual<typeof fs>("node:fs");
+      const directorySync = vi.fn();
+      vi.mocked(fs.fsyncSync).mockImplementation((fd) => {
+        if (fs.fstatSync(fd).isDirectory()) {
+          directorySync(JSON.parse(readFileSync(path, "utf8")));
+          throw new Error("directory sync unavailable");
+        }
+        originalSync(fd);
+      });
       store.save("codex", codex);
+      expect(directorySync).toHaveBeenCalledExactlyOnceWith({ version: 1, codex });
       expect(store.read("codex")).toEqual(codex);
     },
   );
@@ -113,7 +140,8 @@ describe("AuthStore", () => {
       accessToken: "next",
       accountId: "account",
     });
-    expect(refresh).toHaveBeenCalledExactlyOnceWith("rotated", signal);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith("rotated", expect.any(AbortSignal));
+    expect(refresh.mock.calls[0]).not.toContain(signal);
   });
 
   it("shares a single refresh between parallel expired-token calls and persists the rotation", async () => {
@@ -123,7 +151,7 @@ describe("AuthStore", () => {
     const first = store.accessToken("codex", refresh, 2000);
     const second = store.accessToken("codex", refresh, 2000);
     await Promise.resolve();
-    expect(refresh).toHaveBeenCalledExactlyOnceWith("refresh", undefined);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith("refresh", expect.any(AbortSignal));
     pending.resolve(renewed);
     await expect(Promise.all([first, second])).resolves.toEqual([
       { accessToken: "new", accountId: "account" },
@@ -132,7 +160,7 @@ describe("AuthStore", () => {
     expect(new AuthStore(path).read("codex")).toEqual(renewed);
   });
 
-  it("preserves credentials on failure, reports an auth error, and allows retry", async () => {
+  it("preserves credentials on failure, reports a retryable error, and allows retry", async () => {
     store.save("claude", claude);
     const before = readFileSync(path, "utf8");
     const failure = vi.fn(async () => {
@@ -141,8 +169,8 @@ describe("AuthStore", () => {
     const attempt = store.accessToken("claude", failure, 2000);
     await expect(attempt).rejects.toBeInstanceOf(ProviderError);
     await expect(attempt).rejects.toMatchObject({
-      kind: "auth",
-      message: "The claude sign-in expired. Sign in again in the Setup tab.",
+      kind: "unreachable",
+      message: "Could not refresh the Claude sign-in. Try again.",
     });
     expect(readFileSync(path, "utf8")).toBe(before);
     await expect(store.accessToken("claude", async () => claude, 2000)).resolves.toEqual({
@@ -160,5 +188,60 @@ describe("AuthStore", () => {
     pending.resolve(renewed);
     await expect(attempt).rejects.toMatchObject({ kind: "auth" });
     expect(store.read("codex")).toBeNull();
+  });
+
+  it("lets either caller abort without cancelling the shared refresh", async () => {
+    store.save("codex", codex);
+    const pending = pendingRefresh();
+    const first = new AbortController();
+    const second = new AbortController();
+    const refresh = vi.fn<(refresh: string, signal?: AbortSignal) => typeof pending.promise>(
+      () => pending.promise,
+    );
+    const one = store.accessToken("codex", refresh, 2000, first.signal);
+    const two = store.accessToken("codex", refresh, 2000, second.signal);
+    const survivor = store.accessToken("codex", refresh, 2000);
+    first.abort();
+    second.abort();
+    await expect(Promise.allSettled([one, two])).resolves.toMatchObject([
+      { status: "rejected", reason: { kind: "aborted" } },
+      { status: "rejected", reason: { kind: "aborted" } },
+    ]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.calls[0]?.[1]?.aborted).toBe(false);
+    pending.resolve(renewed);
+    await expect(survivor).resolves.toMatchObject({ accessToken: "new" });
+  });
+
+  it("times out the shared refresh even if the refresher ignores its signal", async () => {
+    store.save("codex", codex);
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    const pending = pendingRefresh();
+    const attempt = store.accessToken("codex", () => pending.promise, 2000);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000);
+    deadline.abort();
+    await expect(attempt).rejects.toMatchObject({
+      kind: "timeout",
+      message: expect.stringContaining("Try again"),
+    });
+    pending.resolve(renewed);
+    expect(store.read("codex")).toEqual(codex);
+  });
+
+  it("gives waiting callers the newer explicit save without overwriting it", async () => {
+    store.save("codex", codex);
+    const pending = pendingRefresh();
+    const first = store.accessToken("codex", () => pending.promise, 2000);
+    const second = store.accessToken("codex", () => pending.promise, 2000);
+    await Promise.resolve();
+    const saved = { ...renewed, access: "explicit" };
+    store.save("codex", saved);
+    pending.resolve(renewed);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { accessToken: "explicit", accountId: "account" },
+      { accessToken: "explicit", accountId: "account" },
+    ]);
+    expect(store.read("codex")).toEqual(saved);
   });
 });

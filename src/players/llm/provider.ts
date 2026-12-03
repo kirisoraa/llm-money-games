@@ -85,7 +85,8 @@ export class ProviderError extends Error {
 /**
  * Where a provider gets its credentials. The providers ask for them here and never read the
  * environment themselves. `apiKey` returns null when the variable is not set. `subscriptionToken`
- * rejects with a ProviderError of kind `auth` when there is no sign-in or the token cannot be renewed.
+ * rejects with a ProviderError of kind `auth` when sign-in is missing or expired. Transient refresh
+ * failures and cancellation use their own error kinds.
  */
 export interface CredentialSource {
   apiKey(envVar: string): string | null;

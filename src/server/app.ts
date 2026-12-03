@@ -15,6 +15,8 @@ import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { Hono, type Context, type Next } from "hono";
 import { streamSSE } from "hono/streaming";
+import { SignInFlows } from "../auth/flows.js";
+import { AuthStore } from "../auth/store.js";
 import { type Seat, type TurnReply, DEFAULT_LIMITS, seatFromNumber } from "../engine/index.js";
 import { PROVIDER_CATALOG, catalogEntry } from "../players/llm/catalog.js";
 import {
@@ -23,6 +25,7 @@ import {
   type ProviderErrorKind,
   type ProviderRegistry,
 } from "../players/llm/provider.js";
+import { createProviderRegistry } from "../players/llm/registry.js";
 import { type ProviderCatalogEntry, cleanLlmSettings } from "../players/llm/settings.js";
 import { DEFAULT_SYSTEM_PROMPT } from "../players/llm/systemPrompt.js";
 import { RunController } from "../run/controller.js";
@@ -37,6 +40,7 @@ import {
   createRunRecord,
   validateRunSetup,
 } from "../run/types.js";
+import { createEnvCredentials } from "./credentials.js";
 
 /**
  * The dependencies of the app. The events hub must be the one that the controller publishes to (see
@@ -49,6 +53,8 @@ export interface AppDeps {
   providers: ProviderRegistry;
   /** Where the providers route finds out whether an API key is set. It never sends a key value. */
   credentials: CredentialSource;
+  authStore: AuthStore;
+  signInFlows: SignInFlows;
   /**
    * The provider catalog that the providers route lists. It defaults to PROVIDER_CATALOG, and tests pass
    * their own entries.
@@ -71,6 +77,10 @@ export interface AppDeps {
 
 /** The parts of the server that the app and the controller share. See createServerContext. */
 export interface ServerContext {
+  authStore: AuthStore;
+  signInFlows: SignInFlows;
+  providers: ProviderRegistry;
+  credentials: CredentialSource;
   store: RunStore;
   events: RunEvents;
   controller: RunController;
@@ -186,12 +196,12 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
 
 /**
  * The status of a catalog entry. A provider with no credential is ready. An environment variable is ready
- * when a key is set, and the text names the variable and never the key. A sign-in is not set up in this
- * version.
+ * when a key is set, and the text names the variable and never the key.
  */
 function providerStatus(
   entry: ProviderCatalogEntry,
   credentials: CredentialSource,
+  authStatus: ReturnType<AuthStore["status"]>,
 ): ProviderStatus {
   switch (entry.credential.kind) {
     case "none":
@@ -203,7 +213,9 @@ function providerStatus(
         : { ready: true, detail: `${envVar} is set` };
     }
     case "sign-in":
-      return { ready: false, detail: "Not signed in" };
+      return authStatus[entry.credential.vendor].signedIn
+        ? { ready: true, detail: "Signed in" }
+        : { ready: false, detail: "Not signed in" };
   }
 }
 
@@ -324,17 +336,25 @@ function cleanSetup(setup: RunSetup): RunSetup {
  */
 export function createServerContext(options: {
   runsDir: string;
-  providers: ProviderRegistry;
+  providers?: ProviderRegistry;
+  credentials?: CredentialSource;
+  authStore?: AuthStore;
+  tokenFetch?: typeof fetch;
 }): ServerContext {
+  const authStore = options.authStore ?? new AuthStore();
+  const signInFlows = new SignInFlows(authStore, options.tokenFetch);
+  const credentials =
+    options.credentials ?? createEnvCredentials(process.env, authStore, options.tokenFetch);
+  const providers = options.providers ?? createProviderRegistry({ credentials });
   const store = new RunStore(options.runsDir);
   const events = new RunEvents();
   const controller = new RunController({
     store,
-    providers: options.providers,
+    providers,
     now: () => new Date(),
     onChange: (record) => events.publish(record),
   });
-  return { store, events, controller };
+  return { store, events, controller, authStore, signInFlows, credentials, providers };
 }
 
 /**
@@ -343,7 +363,7 @@ export function createServerContext(options: {
  * Every request first passes the host, origin, content type and body size checks.
  */
 export function createApp(deps: AppDeps): Hono {
-  const { controller, store, providers, credentials, events } = deps;
+  const { controller, store, providers, credentials, events, authStore, signInFlows } = deps;
   const catalog = deps.catalog ?? PROVIDER_CATALOG;
   const modelListTimeoutMs = deps.modelListTimeoutMs ?? MODEL_LIST_TIMEOUT_MS;
   const allowedHosts = new Set<string>();
@@ -430,10 +450,65 @@ export function createApp(deps: AppDeps): Hono {
 
   // Only the catalog entries that have a registered provider are listed. The status never holds a key.
   app.get("/api/providers", (c) => {
+    const authStatus = authStore.status();
     const providersListed: ProviderListing[] = catalog
       .filter((entry) => providers.get(entry.id) !== null)
-      .map((entry) => ({ ...entry, status: providerStatus(entry, credentials) }));
+      .map((entry) => ({ ...entry, status: providerStatus(entry, credentials, authStatus) }));
     return c.json({ providers: providersListed });
+  });
+
+  const authVendor = (c: Context) => {
+    const vendor = c.req.param("vendor");
+    if (vendor !== "codex" && vendor !== "claude") throw notFound("Unknown sign-in vendor.");
+    return vendor;
+  };
+
+  const flowOf = (vendor: ReturnType<typeof authVendor>, flowId: unknown) => {
+    if (typeof flowId !== "string" || !flowId) throw badRequest("A flowId is required.");
+    if (!signInFlows.owns(vendor, flowId)) throw notFound("Unknown sign-in flow.");
+    return flowId;
+  };
+
+  app.get("/api/auth/status", (c) => c.json(authStore.status()));
+  app.get("/api/auth/flows/:flowId", (c) => c.json(signInFlows.status(c.req.param("flowId"))));
+
+  app.post("/api/auth/:vendor/start", async (c) => {
+    const vendor = authVendor(c);
+    const { mode } = await readBody(c);
+    if (mode !== "browser" && mode !== "paste") throw badRequest("Invalid sign-in mode.");
+    try {
+      return c.json(await signInFlows.start(vendor, mode));
+    } catch {
+      return c.json({ error: "Could not start sign-in." }, 500);
+    }
+  });
+
+  app.post("/api/auth/:vendor/complete", async (c) => {
+    const vendor = authVendor(c);
+    const { flowId, input } = await readBody(c);
+    const id = flowOf(vendor, flowId);
+    if (typeof input !== "string" || !input.trim())
+      throw badRequest("An authorization code is required.");
+    try {
+      await signInFlows.complete(id, input);
+      return c.json({ ok: true });
+    } catch {
+      throw badRequest("Could not complete sign-in. Check the authorization code or start again.");
+    }
+  });
+
+  app.post("/api/auth/:vendor/cancel", async (c) => {
+    const vendor = authVendor(c);
+    const { flowId } = await readBody(c);
+    signInFlows.cancel(flowOf(vendor, flowId));
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/auth/:vendor/sign-out", (c) => {
+    const vendor = authVendor(c);
+    signInFlows.cancelActive(vendor);
+    authStore.remove(vendor);
+    return c.json({ ok: true });
   });
 
   app.get("/api/runs", async (c) => c.json({ runs: await store.list() }));

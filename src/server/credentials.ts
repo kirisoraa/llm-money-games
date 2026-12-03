@@ -1,24 +1,33 @@
-/**
- * The credential source of the server and of the command-line runner (see docs/PROVIDERS.md, section 7.4).
- * It reads API keys from an environment object, and it refuses subscription tokens until sign-in exists.
- * The providers never read the environment themselves: they ask this source through CredentialSource.
- */
+import { refreshClaude } from "../auth/claude.js";
+import { refreshCodex } from "../auth/codex.js";
+import { AuthStore } from "../auth/store.js";
+import type { CredentialSource } from "../players/llm/provider.js";
 
-import { type CredentialSource, ProviderError } from "../players/llm/provider.js";
-
-/**
- * A credential source that reads API keys from `env`. `apiKey` returns the trimmed value, or null when the
- * variable is unset or blank. Subscription tokens are refused with an `auth` error, because no sign-in is
- * implemented yet. Pass process.env (the default) so that a key set later is seen.
- */
-export function createEnvCredentials(env: NodeJS.ProcessEnv = process.env): CredentialSource {
+/** Reads live environment keys and keeps subscription refreshes in the shared auth store. */
+export function createEnvCredentials(
+  env: NodeJS.ProcessEnv = process.env,
+  authStore = new AuthStore(),
+  fetcher = fetch,
+): CredentialSource {
   return {
     apiKey(envVar) {
-      const value = env[envVar]?.trim();
-      return value === undefined || value === "" ? null : value;
+      return env[envVar]?.trim() || null;
     },
-    async subscriptionToken(vendor) {
-      throw new ProviderError("auth", `Sign in to ${vendor} in the Setup tab first.`);
+    subscriptionToken(vendor, signal) {
+      const now = Date.now();
+      return vendor === "codex"
+        ? authStore.accessToken(
+            vendor,
+            (refresh, shared) => refreshCodex(refresh, shared, fetcher),
+            now,
+            signal,
+          )
+        : authStore.accessToken(
+            vendor,
+            (refresh, shared) => refreshClaude(refresh, shared, fetcher),
+            now,
+            signal,
+          );
     },
   };
 }

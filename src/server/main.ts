@@ -12,10 +12,9 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
+import type { AuthStore } from "../auth/store.js";
 import type { CredentialSource, ProviderRegistry } from "../players/llm/provider.js";
-import { createProviderRegistry } from "../players/llm/registry.js";
 import { createApp, createServerContext } from "./app.js";
-import { createEnvCredentials } from "./credentials.js";
 import { loadDotEnv } from "./env.js";
 
 export const DEFAULT_PORT = 8787;
@@ -23,14 +22,16 @@ export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_RUNS_DIR = "runs";
 const WEB_DIR = "dist/web";
 
-/** The settings of the server. The providers are passed in, so tests can use fake ones. */
+/** Server settings; tests can supply a fake registry and token endpoint. */
 export interface ServerOptions {
   port: number;
   host: string;
   runsDir: string;
-  providers: ProviderRegistry;
+  providers?: ProviderRegistry;
   /** The credential source that the providers route reads. */
-  credentials: CredentialSource;
+  credentials?: CredentialSource;
+  authStore?: AuthStore;
+  tokenFetch?: typeof fetch;
   /** The built web folder to serve, or undefined to serve no web files. */
   webDir?: string;
   /** Host names, besides localhost, 127.0.0.1, [::1] and the host, that the Host header may name. */
@@ -66,7 +67,7 @@ function listFrom(raw: string | undefined): string[] {
 /** The server settings from the environment variables, without the provider. Throws on a bad PORT. */
 export function configFromEnv(
   env: NodeJS.ProcessEnv,
-): Omit<ServerOptions, "providers" | "credentials"> {
+): Omit<ServerOptions, "providers" | "credentials" | "authStore" | "tokenFetch"> {
   return {
     port: portFrom(env.PORT),
     host: env.HOST?.trim() || DEFAULT_HOST,
@@ -81,13 +82,9 @@ export function configFromEnv(
  * built here, and the controller publishes to the hub, so the streams see every change.
  */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const context = createServerContext({ runsDir: options.runsDir, providers: options.providers });
+  const context = createServerContext(options);
   const app = createApp({
-    controller: context.controller,
-    store: context.store,
-    providers: options.providers,
-    credentials: options.credentials,
-    events: context.events,
+    ...context,
     webDir: options.webDir,
     allowedHosts: [options.host, ...(options.allowedHosts ?? [])],
   });
@@ -112,9 +109,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 async function main(): Promise<void> {
   loadDotEnv();
   const config = configFromEnv(process.env);
-  const credentials = createEnvCredentials(process.env);
-  const providers = createProviderRegistry({ credentials });
-  const server = await startServer({ ...config, providers, credentials });
+  const server = await startServer(config);
   console.log(`Run server listening on http://${config.host}:${server.port}`);
 }
 
