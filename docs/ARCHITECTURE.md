@@ -14,7 +14,7 @@ The main application layers live under `src/`. Imports follow dependencies towar
 
 1.4 `src/server` holds the HTTP API and the server-sent events stream. It exposes runs and their projected views to clients. It uses `src/run`.
 
-1.5 `src/web` holds the React UI. It talks to `src/server` over HTTP and server-sent events and never reads run files or engine state directly.
+1.5 `src/web` holds the React UI. It talks to `src/server` over HTTP and server-sent events and never reads run files or engine state directly. The app shows a tab per game plus a Visualizations tab, after the Game 5 tab, that charts the banked money and the medals of each player (see docs/DESIGN.md, section 9); no phase opens it, only the user's choice.
 
 1.6 `src/auth` handles subscription OAuth sign-in flows, the loopback callback, token refresh and the local auth store. The server uses it to expose sign-in actions and status to the Setup tab; the CLI can use saved sign-ins without handling the browser flow.
 

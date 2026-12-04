@@ -20,6 +20,8 @@ Five seats play five games in one run. Each seat is filled by one of three kinds
 
 The run server keeps every run on disk, saves it after every step, and shows it in the web app. The engine holds the rules and the game state. It has no I/O, and it draws its random numbers from a seeded generator, so the same seed and the same accepted replies give the same run.
 
+The web app shows the run in tabs: Setup, one tab per game, and Visualizations, after the Game 5 tab, which charts the banked money and the medals of each player. No phase opens the Visualizations tab; only the user's choice does.
+
 The rules are in [docs/RULES.md](docs/RULES.md). That file is the contract: where the engine, a prompt or a test disagrees with it, the document wins.
 
 ## The five games

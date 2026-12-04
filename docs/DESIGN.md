@@ -77,3 +77,15 @@ This document describes the look of the web app in `src/web`. The app is a TV ga
 8.3 `npm run screenshots` builds the web app, serves the fixtures and saves a full-page PNG for every tab of every fixture, in the light and the dark theme, at widths 1366 and 1920. The files go to `artifacts/screenshots/<fixture>-<tab>-<theme>-<width>.png`. Every fixture shows the spectator view, except `fixture-game3`, which shows the player view of Seat 3. Each fixture also gets one player view of Seat 2, asked for through the hash (`#run=<id>&view=seat-2`), at the tab of its phase: `<fixture>-player-seat-2-<theme>-<width>.png`. The script fails when a page scrolls sideways.
 
 8.4 The fixtures and the screenshots are not committed. `runs/` and `artifacts/` are ignored by git.
+
+## 9. Charts
+
+9.1 A chart is flat SVG: hairline grid lines in the rule colour (`--color-rule`), no gradients and no animation.
+
+9.2 A seat colour in a chart always appears with the seat number, as everywhere else (see 3.6). The colour is never the only sign of a seat.
+
+9.3 Numbers in a chart are set in the mono face, as everywhere (see 2.1).
+
+9.4 No information is shown only on hover. Every value a chart draws is also readable as text on the page.
+
+9.5 Every chart comes with a table of its numbers, so nothing is only in the drawing.

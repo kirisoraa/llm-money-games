@@ -1,7 +1,9 @@
 /**
  * The app shell: the header with the run id, status, the view of the run and the theme toggle, then the tabs of
- * the setup and the five game sections (each game tab is a GameLayout, see src/web/game). The tab of the current phase is
- * selected when a run is loaded or the phase changes, and the user's own choice stays until then. The view comes from the
+ * the setup, the five game sections (each game tab is a GameLayout, see src/web/game) and the Visualizations tab
+ * (see src/web/visualizations). The tab of the current phase is selected when a run is loaded or the phase
+ * changes, and the user's own choice stays until then, except the Visualizations tab, which the user's choice
+ * holds until the run changes, because its charts watch the whole run. The view comes from the
  * URL hash, next to the run id. A switch from a player view that would show more secrets waits for the user's answer (see
  * runHash.ts). The header also exports the run as a JSON file. A player view's export holds every secret, so while the run
  * has not finished it waits for the user's answer: then the export is a button, never a link, so that no browser command
@@ -28,6 +30,7 @@ import { outsideDiscussionOf } from "./game/model.js";
 import { useRunSelection } from "./runHash.js";
 import { SetupTab } from "./setup/SetupTab.js";
 import { TABS, type TabId, tabForPhase } from "./tabs.js";
+import { VisualizationsTab } from "./visualizations/VisualizationsTab.js";
 import { useRun } from "./useRun.js";
 import { useTheme } from "./theme.js";
 
@@ -190,10 +193,13 @@ export function App() {
   }, [run, reportShownView]);
 
   const phaseTab = tabForPhase(run === null ? null : run.game.phase.game);
-  // The choice of the user holds until the run or the phase changes, and then the phase tab is shown again.
-  const followKey = `${runId ?? ""}|${phaseTab}`;
+  // The choice of a game tab holds until the run or the phase changes, and then the phase tab is shown again.
+  // The choice of the Visualizations tab holds until the run changes only: the charts watch the whole run, so
+  // a phase change must not pull the viewer to the new game tab.
+  const choiceKey = (tab: TabId): string =>
+    tab === "visualizations" ? `run:${runId ?? ""}` : `phase:${runId ?? ""}|${phaseTab}`;
   const [choice, setChoice] = useState<{ key: string; tab: TabId } | null>(null);
-  const selected = choice !== null && choice.key === followKey ? choice.tab : phaseTab;
+  const selected = choice !== null && choice.key === choiceKey(choice.tab) ? choice.tab : phaseTab;
 
   const names = run?.game.names ?? [];
   const live = run !== null && isLiveStatus(run.status);
@@ -256,7 +262,7 @@ export function App() {
           idPrefix={TAB_PREFIX}
           tabs={TABS}
           selected={selected}
-          onSelect={(tab) => setChoice({ key: followKey, tab })}
+          onSelect={(tab) => setChoice({ key: choiceKey(tab), tab })}
         />
         {TABS.map((tab) => (
           <section
@@ -274,6 +280,8 @@ export function App() {
                 currentRunId={runId}
                 onSelectRun={selection.selectRun}
               />
+            ) : tab.id === "visualizations" ? (
+              <VisualizationsTab run={run} loading={loading} error={error} />
             ) : (
               <GameLayout
                 tab={tab.id}

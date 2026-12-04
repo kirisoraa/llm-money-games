@@ -1,0 +1,98 @@
+/*
+ * The Visualizations tab: the heading, the intro line, the seat legend, the standings table and the charts slot
+ * (docs/DESIGN.md, section 9). Every value is a token from tokens.css. The tab is not narrowed: the panel sits in
+ * the app's main column, which is as wide as --content-wide allows (app.css), like the game tabs.
+ */
+
+.visualizations {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.visualizations-heading {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.visualizations-intro {
+  color: var(--color-ink-muted);
+}
+
+/* The seat legend: one line per seat, the seat's label with its player type. */
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+.viz-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A section of the tab: the standings for now, the charts later. A hairline rule opens each one. */
+.viz-section {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+.viz-heading {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+/* The standings scroll sideways in a narrow column, as the scoreboard does, so the page never does. */
+.viz-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.viz-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.viz-table th,
+.viz-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-hairline) solid var(--color-rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.viz-table thead th {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.viz-table .cell-num {
+  text-align: right;
+}
+
+.viz-table tbody th {
+  font-weight: var(--weight-regular);
+}
+
+/* The note under the table: the maximum one player could win from the game's own prizes. */
+.viz-max-note {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+/* The slot for the charts (docs/DESIGN.md, section 9). The chart tickets add their sections here, stacked. */
+.viz-charts {
+  display: grid;
+  gap: var(--space-6);
+}

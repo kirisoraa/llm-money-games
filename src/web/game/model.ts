@@ -20,8 +20,8 @@ import type { TurnRecord } from "../../run/types.js";
 import { formatMoney, seatName } from "../format.js";
 import { type TabId, tabForPhase } from "../tabs.js";
 
-/** The tabs that show a game: every tab except the setup tab. */
-export type GameTab = Exclude<TabId, "setup">;
+/** The tabs that show a game: every tab except the setup tab and the visualizations tab. */
+export type GameTab = Exclude<TabId, "setup" | "visualizations">;
 
 /** Every game phase, in the order the game plays them. */
 export const GAME_ORDER: readonly GameId[] = [

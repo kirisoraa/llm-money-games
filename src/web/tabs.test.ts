@@ -4,28 +4,36 @@ import { TABS, type TabId, tabForPhase } from "./tabs.js";
 import { hashForRun, runIdFromHash } from "./runHash.js";
 
 describe("tabForPhase", () => {
+  const expected: Record<GameId, TabId> = {
+    game1: "game1",
+    game2: "game2",
+    game3: "game3",
+    game4: "game4",
+    market: "game4",
+    game5: "game5",
+    final: "game5",
+  };
+
   it("shows the setup tab with no run", () => {
     expect(tabForPhase(null)).toBe("setup");
   });
 
   it("maps every game phase to its tab", () => {
-    const expected: Record<GameId, TabId> = {
-      game1: "game1",
-      game2: "game2",
-      game3: "game3",
-      game4: "game4",
-      market: "game4",
-      game5: "game5",
-      final: "game5",
-    };
     for (const [game, tab] of Object.entries(expected)) {
       expect(tabForPhase(game as GameId)).toBe(tab);
+    }
+  });
+
+  it("never returns the visualizations tab", () => {
+    const games: (GameId | null)[] = [null, ...(Object.keys(expected) as GameId[])];
+    for (const game of games) {
+      expect(tabForPhase(game)).not.toBe("visualizations");
     }
   });
 });
 
 describe("TABS", () => {
-  it("lists the setup tab and the five game tabs in order", () => {
+  it("lists the setup tab, the five game tabs and the visualizations tab in order", () => {
     expect(TABS.map((tab) => tab.label)).toEqual([
       "Setup",
       "Game 1 Prize draw",
@@ -33,6 +41,7 @@ describe("TABS", () => {
       "Game 3 Magic Money Machine",
       "Game 4 Pick a prize",
       "Game 5 The ultimatum",
+      "Visualizations",
     ]);
   });
 });

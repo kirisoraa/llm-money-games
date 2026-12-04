@@ -64,12 +64,23 @@ describe("TabList", () => {
 
   it("wraps from the last tab to the first with ArrowRight, and back with ArrowLeft", () => {
     render(<Harness />);
+    const last = TABS.at(-1)?.label;
+    expect(last).toBe("Visualizations");
     fireEvent.keyDown(selectedTab(), { key: "End" });
-    expect(selectedTab().textContent).toBe("Game 5 The ultimatum");
+    expect(selectedTab().textContent).toBe(last);
     fireEvent.keyDown(selectedTab(), { key: "ArrowRight" });
     expect(selectedTab().textContent).toBe("Setup");
     fireEvent.keyDown(selectedTab(), { key: "ArrowLeft" });
-    expect(selectedTab().textContent).toBe("Game 5 The ultimatum");
+    expect(selectedTab().textContent).toBe(last);
+  });
+
+  it("reaches the visualizations tab with the arrow keys, after Game 5", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("tab", { name: "Game 5 The ultimatum" }));
+    fireEvent.keyDown(selectedTab(), { key: "ArrowRight" });
+    expect(selectedTab().textContent).toBe("Visualizations");
+    fireEvent.keyDown(selectedTab(), { key: "ArrowRight" });
+    expect(selectedTab().textContent).toBe("Setup");
   });
 
   it("goes to the first tab with Home and to the last with End", () => {

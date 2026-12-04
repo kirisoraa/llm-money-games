@@ -345,6 +345,44 @@ describe("App", () => {
     ).toBeTruthy();
   });
 
+  it("pulls the user from a game tab to the phase tab when the phase changes", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("game3"));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 3 Magic Money Machine", selected: true });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Game 1 Prize draw" }));
+    expect(selectedTabName()).toBe("Game 1 Prize draw");
+
+    // A game tab choice holds only until the phase changes, so the later phase pulls the user to its tab.
+    routeApi(projection("market"));
+    await act(async () => {
+      FakeEventSource.instances[0]?.fire("update");
+    });
+    expect(
+      await screen.findByRole("tab", { name: "Game 4 Pick a prize", selected: true }),
+    ).toBeTruthy();
+  });
+
+  it("keeps the Visualizations tab when a later phase arrives, until the run changes", async () => {
+    window.location.hash = "#run=abc";
+    routeApi(projection("game3"));
+    render(<App />);
+    await screen.findByRole("tab", { name: "Game 3 Magic Money Machine", selected: true });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Visualizations" }));
+    expect(selectedTabName()).toBe("Visualizations");
+
+    // A later phase arrives: a game tab choice would be pulled to the new game tab, but the
+    // Visualizations charts watch the whole run, so the choice stays.
+    routeApi(projection("market"));
+    await act(async () => {
+      FakeEventSource.instances[0]?.fire("update");
+    });
+    expect(selectedTabName()).toBe("Visualizations");
+    expect(await screen.findByRole("heading", { name: "Visualizations" })).toBeTruthy();
+  });
+
   it("reports a run that does not exist", async () => {
     window.location.hash = "#run=missing";
     routeApi();

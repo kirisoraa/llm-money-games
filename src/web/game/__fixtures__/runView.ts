@@ -7,6 +7,7 @@ import type { Cents } from "../../../engine/money.js";
 import type { Seat } from "../../../engine/seats.js";
 import type {
   Audience,
+  BalanceVisibility,
   DiscussionState,
   GameId,
   LogBody,
@@ -149,6 +150,8 @@ export interface RunOptions {
   players?: PlayerSetupView[];
   balances?: (Cents | null)[];
   medals?: number[];
+  /** Whether every player's balance is public. Private keeps the other seats' money hidden. */
+  balanceVisibility?: BalanceVisibility;
   game3Stacks?: (Cents | null)[] | null;
   briefcase?: Cents;
   briefcaseHolder?: Seat | null;
@@ -184,7 +187,7 @@ export function runOf(options: RunOptions = {}): RunView {
       maxRetries: 2,
       seed: "seed",
       viewMode: { kind: "spectator" },
-      balanceVisibility: "private",
+      balanceVisibility: options.balanceVisibility ?? "private",
       players,
     },
     view: options.view ?? { kind: "spectator" },
