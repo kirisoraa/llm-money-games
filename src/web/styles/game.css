@@ -397,7 +397,9 @@
   grid-row: 1;
   display: flex;
   justify-content: flex-end;
-  align-items: baseline;
+  /* Center against the first line, not the full height of a wrapped entry. */
+  align-items: center;
+  min-block-size: 1lh;
   gap: var(--space-2);
   white-space: nowrap;
 }
@@ -405,6 +407,8 @@
 .chat-item > .hidden-value--compact {
   grid-column: 1;
   grid-row: 1;
+  line-height: var(--leading-tight);
+  block-size: 1lh;
 }
 
 .reasoning-toggle {
