@@ -186,9 +186,11 @@
   fill: var(--color-ink-muted);
 }
 
-/* The direct label at the right end of a line. Its colour is the seat's own, set on the element. */
+/* The direct label at the right end of a line. Its colour is the seat's own, set on the element. The
+ * two-space gap of a merged label must show, so the whitespace between the parts is kept as written. */
 .step-chart-end {
   font-size: var(--text-sm);
+  white-space: pre;
 }
 
 /*
@@ -293,4 +295,95 @@
 .bar-panel-hidden {
   position: absolute;
   transform: translate(-50%, calc(-100% - var(--space-1)));
+}
+
+/*
+ * The medals over the run (docs/DESIGN.md, section 9): the line under the chart that names the briefcase
+ * holder when the briefcase has been awarded.
+ */
+.viz-briefcase-line {
+  font-size: var(--text-sm);
+}
+
+/*
+ * The gifts (docs/DESIGN.md, section 9): the diverging bars and the medal line under each row.
+ * The whole chart is one grid with two columns — the seat label and its plot — so the first column
+ * is the widest seat label of the chart. Every row is a subgrid of those two columns, which puts the
+ * centre rule of every row at the same x; the medal line spans both columns.
+ */
+.diverging-bars {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* One seat's row: the label and the plot, in the chart's two columns via subgrid. */
+.diverging-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+/*
+ * The header row above the bars: the empty label cell and the plot, in the chart's two columns via
+ * subgrid, so the side labels sit over the plots of the rows below, at the same centre.
+ */
+.diverging-head-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.diverging-row-label {
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.diverging-plot {
+  min-width: 0;
+}
+
+.diverging-chart {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* The header's own plot above the bars: the same block plot as a row's chart. */
+.diverging-head-chart {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* The centre rule between the given and the received bars: a hairline in the rule colour (9.1). */
+.diverging-rule {
+  stroke: var(--color-rule);
+  stroke-width: var(--border-hairline);
+}
+
+/* The value at the end of a bar, in the mono face (9.3); the bar's own colour is the seat's. */
+.diverging-value {
+  font-size: var(--text-xs);
+  fill: var(--color-ink);
+}
+
+/*
+ * The side labels of the header row, in the muted log-label style (game.css): the font size and the
+ * capitals come from the class, the fill from here, because SVG text takes its colour from `fill`.
+ */
+.diverging-head-gave,
+.diverging-head-received {
+  fill: var(--color-ink-muted);
+}
+
+/* The medals given and received under a bar row, in the muted colour. */
+.viz-gift-medals {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
 }

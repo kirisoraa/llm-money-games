@@ -248,7 +248,7 @@ describe("BalanceChart: the maximum", () => {
 });
 
 describe("BalanceChart: a run that has not started", () => {
-  it("draws the bands, the axis from $0 to $100 and the seats flat at $0", () => {
+  it("draws the bands, the axis from $0 to $100 and the seats flat at $0, merged into one label", () => {
     const { container, plot } = renderChart(runOf({ balances: [0, 0, 0, 0, 0] }));
     // The money floor keeps the ticks whole: without it a flat domain of zeros would ask for fractional cents,
     // which formatMoneyShort rejects.
@@ -262,7 +262,9 @@ describe("BalanceChart: a run that has not started", () => {
       const width = (plot.right - plot.left) / 6;
       expectXs(lineXs(container, `seat-${seat}`), [plot.left, plot.left + width]);
     }
-    expect(endLabels(container)).toEqual(["1 $0", "2 $0", "3 $0", "4 $0", "5 $0"]);
+    // All five seats end at $0, so they share one direct label: their numbers joined with " · ", then the
+    // value (the chart merges the series that end at the same value).
+    expect(endLabels(container)).toEqual(["1 · 2 · 3 · 4 · 5  $0"]);
   });
 });
 

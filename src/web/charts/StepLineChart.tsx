@@ -13,16 +13,19 @@
  * run that has not started is never blank.
  *
  * The y axis takes about five ticks from `niceTicks` over the drawn values, in whole units, with hairline grid
- * lines in the rule colour and labels in the mono face. Every series gets a direct label in the right gutter,
- * its own `endLabel` and the value at the end of its line, in its own colour; labels that would overlap are
- * pushed apart. The chart measures its own width with `useElementWidth` and always renders the measured
- * container, so the observer is attached at mount and the fallback width is used until the first report.
+ * lines in the rule colour and labels in the mono face. The series that end at the same value share one direct
+ * label in the right gutter: its parts are their `endLabel`s joined with ` · `, each in its own seat colour,
+ * and the value at the end of their lines. Labels that would overlap are pushed apart by the smallest move
+ * that keeps every label inside the plot, so a label that does not collide keeps its own row; a stack taller
+ * than the plot is spread evenly across it. The chart
+ * measures its own width with `useElementWidth` and always renders the measured container, so the observer is
+ * attached at mount and the fallback width is used until the first report.
  *
  * The drawing is plain React over pure numbers: every helper here is a function of its arguments, and the
  * component holds no state of its own.
  */
 
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { formatMoneyShort } from "./format.js";
 import { linearScale, niceTicks } from "./scale.js";
 import { useElementWidth } from "./useElementWidth.js";
@@ -45,11 +48,19 @@ const TICK_COUNT = 4;
 /** The room at the left of the plot, for the y tick labels in the mono face. */
 const AXIS_GUTTER = 72;
 /**
- * The room at the right of the plot, for the direct label at the end of each line. It is sized for the widest
- * label the chart draws, "Maximum $9,995": fourteen characters of the mono face at `--text-sm`, which is
- * IBM Plex Mono at 8.4px a character, plus the gap to the rule. A narrower gutter clips the last characters.
+ * The width of one character of the mono face at `--text-sm`: IBM Plex Mono is 0.6em wide, and `--text-sm`
+ * is 14px, which is 8.4px a character. The label gutter is sized from it.
  */
-const END_GUTTER = 136;
+const CHAR_WIDTH_PX = 8.4;
+/**
+ * The least room at the right of the plot, for the direct labels at the end of the lines: the "Maximum
+ * $9,995" label of the balance chart — fourteen characters at the character width, plus the gap to the rule
+ * and the slack. The gutter grows past this floor with the widest label the chart draws — a merged label
+ * carries several seat numbers — so that no label is ever clipped at the right edge.
+ */
+const MIN_END_GUTTER = 136;
+/** The slack the label gutter keeps past the widest label, so its last character never touches the edge. */
+const GUTTER_SLACK = 10;
 /** The room above the topmost grid line, so that a line at the top tick is not cut off. */
 const PLOT_TOP = 16;
 /** The room below the bottom grid line, for the band labels. */
@@ -63,6 +74,12 @@ const BAND_LABEL_ROW = 20;
  * line box at `--text-sm`, so that two labels never overlap.
  */
 const LABEL_ROW_GAP = 20;
+/** The text between the parts of a merged direct label: the `endLabel`s of the series that end at the
+ * same value, joined so that one label names them all. */
+const PART_SEPARATOR = " · ";
+/** The text between the parts of a merged direct label and its value: two spaces, so the value reads apart
+ * from the last seat number. */
+const MERGED_VALUE_GAP = "  ";
 
 /** One band of the x axis: one segment of a run, or one step of another ordered scale. */
 export interface StepBand {
@@ -154,34 +171,42 @@ function px(value: number): string {
 }
 
 /**
- * Pushes values apart so that no two of them are closer than `gap`, then keeps the whole stack inside
- * [top, bottom]. The order of the values is kept: the result belongs to the same index as the input.
+ * Pushes values apart so that no two of them are closer than `gap`, keeping every value inside
+ * [top, bottom] with the smallest move that achieves it: a value that does not collide keeps its target.
+ * The order of the values is kept: the result belongs to the same index as the input.
  */
 function spread(values: readonly number[], gap: number, top: number, bottom: number): number[] {
+  // The values sorted by target y, top first; every pass works in this order and maps back at the end.
   const order = values.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value);
+  const count = order.length;
+  if (count === 0) {
+    return [];
+  }
+  const ys: number[] = [];
+  // Forward pass: the first label is clamped to the top edge; every next label is pushed down until its
+  // gap to the previous label holds. Nothing moves up, so a label above a collision keeps its own row.
+  ys[0] = Math.max(order[0]?.value ?? 0, top);
+  for (let index = 1; index < count; index++) {
+    ys[index] = Math.max(order[index]?.value ?? 0, (ys[index - 1] ?? 0) + gap);
+  }
+  // Backward pass: the last label is clamped to the bottom edge, and every earlier label is pulled up
+  // until its gap to the next label holds. A label that does not collide is never pulled.
+  ys[count - 1] = Math.min(ys[count - 1] ?? 0, bottom);
+  for (let index = count - 2; index >= 0; index--) {
+    ys[index] = Math.min(ys[index] ?? 0, (ys[index + 1] ?? 0) - gap);
+  }
+  // When the first label still sits above the top edge, the stack is taller than the plot: spread the
+  // labels evenly from the top edge to the bottom edge, so no label is cut off.
+  if ((ys[0] ?? 0) < top) {
+    const even = count > 1 ? (bottom - top) / (count - 1) : 0;
+    for (let index = 0; index < count; index++) {
+      ys[index] = top + index * even;
+    }
+  }
   const result: number[] = values.map(() => 0);
-  // Pass 1: push each value down, in the order they come from the top, until every gap holds.
-  let previous = Number.NEGATIVE_INFINITY;
-  for (const item of order) {
-    const value = Math.max(item.value, previous + gap);
-    result[item.index] = value;
-    previous = value;
-  }
-  // Pass 2: when the stack runs past the bottom, lift the whole stack; when it runs past the top, drop it.
-  const lowest = result[order[order.length - 1]?.index ?? 0] ?? 0;
-  if (lowest > bottom) {
-    const shift = lowest - bottom;
-    result.forEach((value, index) => {
-      result[index] = value - shift;
-    });
-  }
-  const highest = result[order[0]?.index ?? 0] ?? 0;
-  if (highest < top) {
-    const shift = top - highest;
-    result.forEach((value, index) => {
-      result[index] = value + shift;
-    });
-  }
+  order.forEach((item, position) => {
+    result[item.index] = ys[position] ?? 0;
+  });
   return result;
 }
 
@@ -189,6 +214,31 @@ function spread(values: readonly number[], gap: number, top: number, bottom: num
 interface LineLayout {
   series: StepSeries;
   path: string;
+}
+
+/** One part of a direct label: one series' `endLabel`, in the series' own colour. */
+interface LabelPart {
+  /** The series' id, for the React key. */
+  id: string;
+  /** The text of the part, for example "1". */
+  text: string;
+  /** The colour of the part: the series' own colour. */
+  color: string;
+}
+
+/** One direct label in the right gutter: one per distinct end value, the parts of the series that end at
+ * that value merged into one label. */
+interface EndLabelLayout {
+  /** The id of the first part, for the React key. */
+  id: string;
+  /** The parts before the value, each in its own colour, joined with `PART_SEPARATOR` when there are many. */
+  parts: LabelPart[];
+  /** The value at the end of the lines, formatted. */
+  value: string;
+  /** The x of the label, past the last band rule. */
+  x: number;
+  /** The y of the label's baseline, inside the plot. */
+  y: number;
 }
 
 /** The geometry of the whole chart, computed once per render. */
@@ -202,8 +252,37 @@ interface ChartLayout {
   /** The y pixel of a value. */
   y: (value: number) => number;
   lines: LineLayout[];
-  /** The direct labels, pushed apart, in the order of the series. */
-  labels: { id: string; text: string; color: string; x: number; y: number }[];
+  /** The direct labels, pushed apart, one per distinct end value. */
+  labels: EndLabelLayout[];
+}
+
+/**
+ * The value a series ends at: the last event of its last reached band, or 0 with no event. It mirrors the
+ * end of the drawn line (see `linePath`) without drawing it, so the labels can be built — and the gutter
+ * sized from them — before the plot's right edge is placed.
+ */
+function endValueInBands(series: StepSeries, bands: readonly StepBand[]): number {
+  const groups = eventsByBand(series.points);
+  let value = 0;
+  for (let band = 0; band < bands.length; band++) {
+    const step = bands[band];
+    if (step === undefined || !step.reached) {
+      break;
+    }
+    const last = (groups.get(band) ?? []).at(-1);
+    if (last !== undefined) {
+      value = last.value;
+    }
+  }
+  return value;
+}
+
+/** The number of characters a direct label draws, for sizing the label gutter. */
+function labelChars(parts: readonly LabelPart[], value: string): number {
+  const chars = parts.reduce((total, part) => total + part.text.length, 0);
+  const separators = Math.max(parts.length - 1, 0) * PART_SEPARATOR.length;
+  const gap = parts.length > 1 ? MERGED_VALUE_GAP.length : 1;
+  return chars + separators + gap + value.length;
 }
 
 /** The path of one series, with the x and the end of its line. */
@@ -267,10 +346,8 @@ function layoutChart(
   formatTick: (value: number) => string,
 ): ChartLayout {
   const plotLeft = AXIS_GUTTER;
-  const plotRight = Math.max(plotLeft + 1, width - END_GUTTER);
   const plotTop = PLOT_TOP;
   const plotBottom = CHART_HEIGHT_PX - PLOT_FOOT;
-  const bandWidth = (plotRight - plotLeft) / Math.max(bands.length, 1);
 
   const values: number[] = [];
   for (const line of series) {
@@ -285,24 +362,54 @@ function layoutChart(
   const high = ticks[ticks.length - 1] ?? low + 1;
   const y = linearScale([low, high], [plotBottom, plotTop]);
 
-  const lines: LineLayout[] = [];
-  const endYs: number[] = [];
-  const endValues: number[] = [];
+  // Merge the series that end at the same value into one label: the parts of the label carry their
+  // `endLabel`s, each in its own colour, so the gutter holds one label per value instead of one per series
+  // and the labels never pile up at the bottom of the axis. The end values do not depend on the geometry
+  // of the plot, so the groups come first and the labels they build size the right gutter.
+  const groups: { value: number; endY: number; parts: LabelPart[] }[] = [];
   for (const line of series) {
-    const drawn = linePath(line, bands, { plotLeft, bandWidth }, y);
-    lines.push({ series: line, path: drawn.path });
-    endValues.push(drawn.endValue);
-    endYs.push(y(drawn.endValue));
+    const value = endValueInBands(line, bands);
+    const group = groups.find((candidate) => candidate.value === value);
+    const part: LabelPart = { id: line.id, text: line.endLabel, color: line.color };
+    if (group === undefined) {
+      groups.push({ value, endY: y(value), parts: [part] });
+    } else {
+      group.parts.push(part);
+    }
   }
 
-  const ys = spread(endYs, LABEL_ROW_GAP, plotTop, plotBottom);
-  const labels = series.map((line, index) => ({
-    id: line.id,
-    text: `${line.endLabel} ${formatTick(endValues[index] ?? 0)}`,
-    color: line.color,
+  const ys = spread(
+    groups.map((group) => group.endY),
+    LABEL_ROW_GAP,
+    plotTop,
+    plotBottom,
+  );
+  // The gutter fits the widest label: its characters at the mono character width, the gap to the rule and
+  // the slack; it never drops below the floor the balance chart's maximum label needs.
+  const widest = Math.max(
+    0,
+    ...groups.map((group) => labelChars(group.parts, formatTick(group.value))),
+  );
+  const endGutter = Math.max(
+    MIN_END_GUTTER,
+    Math.ceil(widest * CHAR_WIDTH_PX) + LABEL_GAP + GUTTER_SLACK,
+  );
+  const plotRight = Math.max(plotLeft + 1, width - endGutter);
+  const bandWidth = (plotRight - plotLeft) / Math.max(bands.length, 1);
+
+  const labels: EndLabelLayout[] = groups.map((group, index) => ({
+    id: group.parts[0]?.id ?? `end-${index}`,
+    parts: group.parts,
+    value: formatTick(group.value),
     x: plotRight + LABEL_GAP,
     y: ys[index] ?? plotBottom,
   }));
+
+  const lines: LineLayout[] = [];
+  for (const line of series) {
+    const drawn = linePath(line, bands, { plotLeft, bandWidth }, y);
+    lines.push({ series: line, path: drawn.path });
+  }
 
   return { plotLeft, plotRight, plotTop, plotBottom, bandWidth, ticks, y, lines, labels };
 }
@@ -392,17 +499,36 @@ export function StepLineChart({
             style={{ stroke: line.series.color }}
           />
         ))}
-        {model.labels.map((label) => (
-          <text
-            key={label.id}
-            className="step-chart-end num"
-            x={px(label.x)}
-            y={px(label.y)}
-            style={{ fill: label.color }}
-          >
-            {label.text}
-          </text>
-        ))}
+        {model.labels.map((label) =>
+          label.parts.length === 1 ? (
+            <text
+              key={label.id}
+              className="step-chart-end num"
+              x={px(label.x)}
+              y={px(label.y)}
+              style={{ fill: label.parts[0]?.color }}
+            >
+              {`${label.parts[0]?.text ?? ""} ${label.value}`}
+            </text>
+          ) : (
+            // A merged label: every part in its own colour, the separators and the value in the ink colour.
+            <text
+              key={label.id}
+              className="step-chart-end num"
+              x={px(label.x)}
+              y={px(label.y)}
+              style={{ fill: "var(--color-ink)" }}
+            >
+              {label.parts.map((part, index) => (
+                <Fragment key={part.id}>
+                  {index > 0 ? PART_SEPARATOR : ""}
+                  <tspan style={{ fill: part.color }}>{part.text}</tspan>
+                </Fragment>
+              ))}
+              {`${MERGED_VALUE_GAP}${label.value}`}
+            </text>
+          ),
+        )}
       </svg>
     </div>
   );
