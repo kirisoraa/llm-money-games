@@ -47,7 +47,7 @@ export function createOpenAIProvider({ credentials, fetch }: OpenAIOptions): Llm
     signal: AbortSignal | undefined,
     timeoutMs: number,
     body?: string,
-  ): Promise<string> {
+  ) {
     const key = credentials.apiKey(OPENAI_KEY_VARIABLE);
     if (!key) {
       throw new ProviderError("auth", `Set ${OPENAI_KEY_VARIABLE} in .env.`);
@@ -55,7 +55,7 @@ export function createOpenAIProvider({ credentials, fetch }: OpenAIOptions): Llm
     const base = (process.env.OPENAI_BASE_URL?.trim() || BASE_URL).replace(/\/+$/, "");
     const redact = (text: string): string => text.split(key).join("[key]");
     try {
-      return await send(
+      const text = await send(
         fetcher,
         `${base}/${path}`,
         {
@@ -65,6 +65,7 @@ export function createOpenAIProvider({ credentials, fetch }: OpenAIOptions): Llm
         },
         { signal, timeoutMs, redact, retry: body !== undefined },
       );
+      return { text, redact };
     } catch (error) {
       if (!(error instanceof ProviderError)) {
         throw error;
@@ -95,11 +96,20 @@ export function createOpenAIProvider({ credentials, fetch }: OpenAIOptions): Llm
       const body = buildResponsesBody(req.settings, req.messages, req.jsonSchema, {
         stream: false,
       });
-      const text = await request("responses", req.signal, timeoutMs, JSON.stringify(body));
-      return { ...readResponsesOutput(parseJson(text)), durationMs: performance.now() - started };
+      const { text, redact } = await request(
+        "responses",
+        req.signal,
+        timeoutMs,
+        JSON.stringify(body),
+      );
+      return {
+        ...readResponsesOutput(parseJson(text), { redact }),
+        durationMs: performance.now() - started,
+      };
     },
     async listModels(_query, signal) {
-      return readModels(await request("models", signal, DEFAULT_TIMEOUT_MS));
+      const { text } = await request("models", signal, DEFAULT_TIMEOUT_MS);
+      return readModels(text);
     },
   };
 }

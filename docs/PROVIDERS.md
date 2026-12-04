@@ -173,7 +173,7 @@ The request sends `store: false` and uses the `turn_reply` JSON schema under `te
 
 The model list returns all IDs sorted, without filtering for Responses API compatibility. Each label is the ID, and `free` is null. HTTP 401 and 403 are reported as `auth` errors without the response body. Other HTTP failures follow section 1.4; error messages do not include the key.
 
-Known limitation: a successful HTTP response with an embedded Responses API `error.message` is reported as a generic `bad-response`; the embedded message is not surfaced.
+An embedded Responses API error in a successful HTTP response is reported as `bad-response` with the server message and code when available, with the API key redacted.
 
 This provider is tested only against hand-written response fixtures with mocked fetch. No live OpenAI API calls were made. It does not support Codex subscription sign-in.
 
@@ -189,7 +189,7 @@ This provider is tested only against hand-written response fixtures with mocked 
 
 ## 11. Codex (ChatGPT subscription)
 
-Sign in to Codex in the Setup tab. This provider uses the private Codex backend in the same way as pi: it sends the subscription access token and ChatGPT account ID to the Codex Responses endpoint and reads server-sent events. It uses no WebSocket or request compression. It collects the reply and reasoning summary from stream events, falling back to the terminal response output when the stream supplies neither. It reads usage and completion status from the terminal response.
+Sign in to Codex in the Setup tab. This provider uses the private Codex backend in the same way as pi: it sends the subscription access token and ChatGPT account ID to the Codex Responses endpoint and reads server-sent events. It uses no WebSocket or request compression. It collects the reply and reasoning summary from stream events, falling back to the terminal response output when the stream supplies neither. It reads usage and completion status from the terminal response. An embedded error in that response is reported as `bad-response` with the server message and code when available, with the access token redacted.
 
 Model selection uses `GET /backend-api/codex/models?client_version=0.173.0`. The [official Codex model client](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/codex-api/src/endpoint/models.rs) defines the request and the [protocol types](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/protocol/src/openai_models.rs) define the `models` array, `slug`, `display_name`, and `visibility`. Hidden and unlisted models are skipped. If the fetch fails, Setup falls back to free-text model entry; there is no built-in catalog.
 

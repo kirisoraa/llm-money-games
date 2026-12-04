@@ -198,6 +198,18 @@ it.each([
   });
 });
 
+it("surfaces a redacted embedded error in response.completed", async () => {
+  const wire = stream({
+    type: "response.completed",
+    response: { error: { message: `Rejected ${ACCESS}` }, output: [] },
+  });
+  const { provider } = fixture(async () => new Response(wire));
+  await expect(provider.chat(request)).rejects.toMatchObject({
+    kind: "bad-response",
+    message: "The server reported an error: Rejected [token]",
+  });
+});
+
 it.each([
   `data: {"type":"response.failed","response":{"error":{"message":"Rejected ${ACCESS}"}}}\n\n`,
   `event: error\ndata: {"message":"Rejected ${ACCESS}"}\n\n`,

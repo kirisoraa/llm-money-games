@@ -176,6 +176,16 @@ it.each([401, 403])("maps HTTP %i to auth without including the response body", 
   });
 });
 
+it("redacts the request key in embedded Responses errors", async () => {
+  const provider = providerWith(async () =>
+    Response.json({ error: { message: `Rejected ${KEY}`, code: KEY }, output: [] }),
+  );
+  await expect(provider.chat(request())).rejects.toMatchObject({
+    kind: "bad-response",
+    message: "The server reported an error: Rejected [key] ([key])",
+  });
+});
+
 it("redacts the key before truncating an HTTP error's body", async () => {
   const prefix = "a".repeat(296);
   const provider = providerWith(async () => new Response(`${prefix} ${KEY}`, { status: 400 }));

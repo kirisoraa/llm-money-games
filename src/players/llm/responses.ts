@@ -59,9 +59,22 @@ function readResponsesUsage(value: unknown): LlmUsage | null {
 
 export function readResponsesOutput(
   response: unknown,
-  { allowEmptyText = false } = {},
+  {
+    allowEmptyText = false,
+    redact,
+  }: { allowEmptyText?: boolean; redact?: (text: string) => string } = {},
 ): Omit<LlmResult, "durationMs"> {
-  if (!isRecord(response) || response.error != null || !Array.isArray(response.output)) {
+  if (isRecord(response) && response.error != null) {
+    const error = response.error;
+    const message = isRecord(error) ? error.message : error;
+    if (typeof message !== "string" || message.length === 0) {
+      return badResponse("The server reported an error with no message.");
+    }
+    const code = isRecord(error) ? error.code : undefined;
+    const detail = typeof code === "string" && code.length > 0 ? `${message} (${code})` : message;
+    return badResponse(`The server reported an error: ${redact ? redact(detail) : detail}`);
+  }
+  if (!isRecord(response) || !Array.isArray(response.output)) {
     return badResponse("The reply does not contain a valid Responses API output.");
   }
   const content: string[] = [];

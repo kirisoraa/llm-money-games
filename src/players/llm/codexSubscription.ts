@@ -89,7 +89,7 @@ async function readCompletion(response: Response, redact: (text: string) => stri
           ...final,
           output: output.length ? output : (final.output ?? (incomplete ? [] : undefined)),
         },
-        { allowEmptyText: incomplete },
+        { allowEmptyText: incomplete, redact },
       );
       if (!incomplete) return result;
       const details = final.incomplete_details;
