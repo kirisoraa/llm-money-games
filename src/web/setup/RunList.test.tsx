@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REFRESH_INTERVAL_MS, RunList, phaseLabel } from "./RunList.js";
 
@@ -28,10 +28,13 @@ describe("RunList", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says when there are no runs", async () => {
+  it("shows loading and empty states in the Runs region, with Refresh outside", async () => {
     vi.mocked(fetch).mockImplementation(async () => jsonResponse({ runs: [] }));
     render(<RunList active currentRunId={null} onSelectRun={() => undefined} refreshKey={0} />);
-    expect(await screen.findByText(/No runs yet\./)).toBeTruthy();
+    const region = within(screen.getByRole("region", { name: "Runs" }));
+    expect(region.getByRole("status").textContent).toBe("Loading the runs…");
+    expect(region.queryByRole("button", { name: "Refresh the list" })).toBeNull();
+    expect(await region.findByText(/No runs yet\./)).toBeTruthy();
   });
 
   it("lists runs with their status and phase, marks the current one and reports a damaged run", async () => {
@@ -101,7 +104,9 @@ describe("RunList", () => {
       throw new TypeError("Failed to fetch");
     });
     render(<RunList active currentRunId={null} onSelectRun={() => undefined} refreshKey={0} />);
-    expect((await screen.findByRole("alert")).textContent).toBe("The server could not be reached.");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("The server could not be reached.");
+    expect(screen.getByRole("region", { name: "Runs" }).contains(alert)).toBe(false);
   });
 
   it("reloads the list every 10 seconds while the tab is shown, and not while it is hidden", async () => {

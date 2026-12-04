@@ -1,6 +1,6 @@
 /**
- * The Setup tab: the saved runs first, so a run can be opened, started or resumed, then the form of a new run. The
- * form creates a run and opens it once it has started (see SetupForm). A created run reloads the list at once,
+ * The Setup tab: saved runs beside subscription sign-in (stacked on narrow screens), with the new-run form
+ * below. The form opens a new run once it has started (see SetupForm). A created run reloads the list at once,
  * even when its start fails. The list reloads while the tab is shown.
  */
 
@@ -24,13 +24,15 @@ export function SetupTab({ active, currentRunId, onSelectRun }: SetupTabProps) {
 
   return (
     <div className="setup">
-      <RunList
-        active={active}
-        refreshKey={savedCount}
-        currentRunId={currentRunId}
-        onSelectRun={onSelectRun}
-      />
-      <Subscriptions active={active} onChanged={refreshProviders} />
+      <div className="setup-top">
+        <RunList
+          active={active}
+          refreshKey={savedCount}
+          currentRunId={currentRunId}
+          onSelectRun={onSelectRun}
+        />
+        <Subscriptions active={active} onChanged={refreshProviders} />
+      </div>
       <SetupForm
         providerRevision={providerRevision}
         onRunSaved={() => setSavedCount((count) => count + 1)}

@@ -1,8 +1,8 @@
 /**
- * The saved runs, with their status and phase. Each run can be opened. An idle run can be started, and a paused or
- * stopped run can be resumed. A damaged run is listed with its problem and has no action. The list reloads every
- * 10 seconds while the Setup tab is shown (`active`), and at once when `refreshKey` changes, for example after a
- * run is created.
+ * The saved runs in a keyboard-focusable scroll region, with the heading, refresh button and alerts above it.
+ * A healthy run shows its status and phase and can be opened. Idle runs can be started; paused or stopped runs can
+ * be resumed. A damaged run is listed with its problem and has no action. The list reloads every 10 seconds while
+ * the Setup tab is shown (`active`), and at once when `refreshKey` changes, for example after a run is created.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -101,7 +101,7 @@ export function RunList({ currentRunId, onSelectRun, active, refreshKey }: RunLi
   };
 
   return (
-    <section aria-labelledby="runs-title" className="setup-section">
+    <section className="setup-section">
       <div className="section-head">
         <h2 id="runs-title" className="panel-title">
           Runs
@@ -120,65 +120,67 @@ export function RunList({ currentRunId, onSelectRun, active, refreshKey }: RunLi
           {actionError}
         </p>
       )}
-      {list.runs === null && list.error === null && <p role="status">Loading the runs…</p>}
-      {list.runs !== null && list.runs.length === 0 && (
-        <p className="empty-state">
-          No runs yet. Set up the five players below and create the first run.
-        </p>
-      )}
-      {list.runs !== null && list.runs.length > 0 && (
-        <ul className="run-list">
-          {list.runs.map((run) => {
-            if (run.status === "damaged") {
+      <div className="run-list-scroll" role="region" tabIndex={0} aria-labelledby="runs-title">
+        {list.runs === null && list.error === null && <p role="status">Loading the runs…</p>}
+        {list.runs !== null && list.runs.length === 0 && (
+          <p className="empty-state">
+            No runs yet. Set up the five players below and create the first run.
+          </p>
+        )}
+        {list.runs !== null && list.runs.length > 0 && (
+          <ul className="run-list">
+            {list.runs.map((run) => {
+              if (run.status === "damaged") {
+                return (
+                  <li key={run.id}>
+                    <div className="run-row">
+                      <span className="run-id">{run.id}</span>
+                      <span className="run-meta">
+                        <span>{summaryLabel(run)}</span>
+                        <span>{run.error}</span>
+                      </span>
+                    </div>
+                  </li>
+                );
+              }
+              const action = ACTION_OF_STATUS[run.status];
               return (
                 <li key={run.id}>
                   <div className="run-row">
                     <span className="run-id">{run.id}</span>
                     <span className="run-meta">
                       <span>{summaryLabel(run)}</span>
-                      <span>{run.error}</span>
+                      <span>{phaseLabel(run.phase)}</span>
+                    </span>
+                    <span className="run-actions">
+                      <button
+                        type="button"
+                        className="button"
+                        aria-current={run.id === currentRunId ? "true" : undefined}
+                        aria-label={`Open run ${run.id}`}
+                        onClick={() => onSelectRun(run.id)}
+                      >
+                        Open
+                      </button>
+                      {action !== undefined && (
+                        <button
+                          type="button"
+                          className="button"
+                          aria-label={`${action.label} run ${run.id}`}
+                          disabled={busy === run.id}
+                          onClick={() => void runAction(run.id, action.action)}
+                        >
+                          {action.label}
+                        </button>
+                      )}
                     </span>
                   </div>
                 </li>
               );
-            }
-            const action = ACTION_OF_STATUS[run.status];
-            return (
-              <li key={run.id}>
-                <div className="run-row">
-                  <span className="run-id">{run.id}</span>
-                  <span className="run-meta">
-                    <span>{summaryLabel(run)}</span>
-                    <span>{phaseLabel(run.phase)}</span>
-                  </span>
-                  <span className="run-actions">
-                    <button
-                      type="button"
-                      className="button"
-                      aria-current={run.id === currentRunId ? "true" : undefined}
-                      aria-label={`Open run ${run.id}`}
-                      onClick={() => onSelectRun(run.id)}
-                    >
-                      Open
-                    </button>
-                    {action !== undefined && (
-                      <button
-                        type="button"
-                        className="button"
-                        aria-label={`${action.label} run ${run.id}`}
-                        disabled={busy === run.id}
-                        onClick={() => void runAction(run.id, action.action)}
-                      >
-                        {action.label}
-                      </button>
-                    )}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+            })}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

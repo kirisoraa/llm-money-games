@@ -73,6 +73,9 @@
    * most this width, and at most 60% of the grid (game.css). The chat is the column beside it and takes the rest. */
   --game-left-width: 65rem;
 
+  /* Height of the saved runs scroll region in Setup. */
+  --run-list-height: 24rem;
+
   /* Form layout. The smallest width of a field in a grid, and the width of a number field. */
   --field-min: 14rem;
   --field-count: 8rem;

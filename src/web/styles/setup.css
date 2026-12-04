@@ -1,6 +1,7 @@
 /*
- * The Setup tab: the run list and the new-run form. The layout is a ledger: hairline rules between the parts, each
- * seat marked by a rule in its colour, and no rounded corners or shadows. Every value is a token from tokens.css.
+ * The Setup tab: a scrolling run list beside subscription sign-in (stacked on narrow screens), then the new-run
+ * form. The ledger uses hairline rules between the parts, a rule in each seat's colour, and no rounded corners or
+ * shadows. Colours, sizes and spacing come from tokens.css.
  */
 
 /* The Setup content keeps its own narrower inner width, centred in the wide tab (see app.css). */
@@ -20,6 +21,45 @@
   padding: var(--space-4) 0 0;
   border: 0;
   border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+.setup-top {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-6);
+  border-top: var(--border-hairline) solid var(--color-rule);
+}
+
+.setup-top > .setup-section {
+  align-content: start;
+  border-top: 0;
+}
+
+.setup-top > .setup-section + .setup-section {
+  padding-left: var(--space-6);
+  border-left: var(--border-hairline) solid var(--color-rule);
+}
+
+.setup-top .section-head {
+  margin: 0;
+}
+
+@media (width < 60rem) {
+  .setup-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup-top > .setup-section + .setup-section {
+    padding-left: 0;
+    border-left: 0;
+    border-top: var(--border-hairline) solid var(--color-rule);
+  }
+}
+
+/* The shared :focus-visible rule in base.css also rings this keyboard-focusable region. */
+.run-list-scroll {
+  height: var(--run-list-height);
+  overflow-y: auto;
 }
 
 .section-title {
