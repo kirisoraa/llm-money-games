@@ -689,6 +689,11 @@
 }
 
 .game2-table tbody th,
+.game2-table tbody td {
+  vertical-align: middle;
+}
+
+.game2-table tbody th,
 .game2-submissions tbody th {
   font-weight: var(--weight-regular);
 }
@@ -960,6 +965,11 @@
   font-weight: var(--weight-regular);
   text-transform: uppercase;
   color: var(--color-ink-muted);
+}
+
+.game4-table tbody th,
+.game4-table tbody td {
+  vertical-align: middle;
 }
 
 .game4-table tbody th {
