@@ -80,6 +80,10 @@
    * CHART_HEIGHT_PX in StepLineChart.tsx, the same 20rem at the 16px root size (see docs/DESIGN.md, section 9). */
   --chart-height: 20rem;
 
+  /* The height of a small chart: BarPanel draws into a box of this height, its pixel coordinates drawn for
+   * CHART_SMALL_HEIGHT_PX in BarPanel.tsx, the same 12rem at the 16px root size. */
+  --chart-small-height: 12rem;
+
   /* Form layout. The smallest width of a field in a grid, and the width of a number field. */
   --field-min: 14rem;
   --field-count: 8rem;

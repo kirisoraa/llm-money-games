@@ -190,3 +190,107 @@
 .step-chart-end {
   font-size: var(--text-sm);
 }
+
+/*
+ * The money per game small multiples (docs/DESIGN.md, section 9): the six BarPanel panels in a grid of
+ * three columns from 80rem and two from 48rem. The grid has three auto rows — title, note, chart — and
+ * every panel spans all three with `grid-template-rows: subgrid`, so the title, the note and the chart
+ * of the panels in one grid row line up: a note wraps to one or two lines, but every chart in the row
+ * starts at the same height.
+ */
+.viz-earnings-grid {
+  display: grid;
+  gap: var(--space-6) var(--space-4);
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 48rem) {
+  .viz-earnings-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 80rem) {
+  .viz-earnings-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.viz-panel {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.viz-panel-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+/* The note under the panel title: how the panel's maximum is reached, in the muted colour. */
+.viz-panel-note {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+/*
+ * The small column chart. The frame is the measured box and also positions the hidden marks over the
+ * chart, so it is a positioning context; the height is the --chart-small-height token, and the SVG is
+ * drawn for the pixels of CHART_SMALL_HEIGHT_PX in BarPanel.tsx, which is the token at the 16px root
+ * size. A slot the viewer may not see shows the compact hidden mark at the centre of its column slot.
+ */
+.bar-panel-frame {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bar-chart {
+  display: block;
+  width: 100%;
+  height: var(--chart-small-height);
+}
+
+.bar-chart-rule {
+  stroke: var(--color-rule);
+  stroke-width: var(--border-hairline);
+}
+
+/* The maximum of the panel: a dashed ink line across the panel, with its label at the right end. */
+.bar-chart-max {
+  stroke: var(--color-ink);
+  stroke-width: var(--border-hairline);
+  stroke-dasharray: 6 4;
+}
+
+.bar-chart-value,
+.bar-chart-seat,
+.bar-chart-max-label {
+  font-size: var(--text-xs);
+  fill: var(--color-ink);
+}
+
+/* The empty state of a segment the run has not reached: the frame keeps the chart's height. */
+.bar-panel-frame--empty {
+  display: grid;
+  place-items: center;
+  min-height: var(--chart-small-height);
+}
+
+.bar-panel-not-played {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+/*
+ * The compact hidden mark of a seat whose balance the viewer may not see, at its column slot: just above
+ * the zero line, where a column would start. The inline style places it at the slot's centre x and the
+ * zero line y (see BarPanel.tsx); the transform lifts the mark above that point.
+ */
+.bar-panel-hidden {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - var(--space-1)));
+}

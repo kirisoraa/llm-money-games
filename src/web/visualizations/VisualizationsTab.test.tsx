@@ -188,6 +188,21 @@ describe("VisualizationsTab: a loaded run", () => {
     expect(container.querySelector(".visualizations > .viz-section")).toBeTruthy();
   });
 
+  it("draws the money per game grid in .viz-charts after the balance chart", () => {
+    const { container } = render(<VisualizationsTab run={CHART_RUN} />);
+    const charts = container.querySelector("div.viz-charts");
+    const balance = charts?.querySelector(".viz-balance-chart");
+    const earnings = charts?.querySelector(".viz-game-earnings");
+    expect(balance).toBeTruthy();
+    expect(earnings).toBeTruthy();
+    // The money per game grid is the section after the balance chart.
+    const children = Array.from(charts?.children ?? []);
+    expect(children.indexOf(balance as Element)).toBeLessThan(
+      children.indexOf(earnings as Element),
+    );
+    expect(earnings?.textContent).toContain("Money per game");
+  });
+
   it("matches the standings balances in the last column of the chart's numbers table", () => {
     const { container } = render(<VisualizationsTab run={CHART_RUN} />);
     const table = container.querySelector("div.viz-charts table") as HTMLElement;
