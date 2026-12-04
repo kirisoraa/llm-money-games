@@ -327,23 +327,33 @@
 
 .chat-items {
   display: grid;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Reserve shared columns for controls even on rows that do not show them. */
+.chat-items--marks,
+.chat-items--toggles {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.chat-items--marks.chat-items--toggles {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+
 .chat-item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
   padding: var(--space-1) 0;
   border-bottom: var(--border-hairline) solid var(--color-rule);
   font-size: var(--text-sm);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
-}
-
-.chat-item--private {
-  border-left: var(--border-strong) solid var(--color-ink);
-  padding-left: var(--space-3);
 }
 
 .log-text {
@@ -378,23 +388,19 @@
 }
 
 .chat-entry {
+  grid-column: -2;
+  grid-row: 1;
   min-width: 0;
 }
 
-/* The mark and toggle, when present, sit before the entry. Open reasoning spans all columns below it. */
-.chat-item--marked,
-.chat-item--with-reasoning {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 0 var(--space-2);
-}
-
-.chat-item--marked.chat-item--with-reasoning {
-  grid-template-columns: auto auto minmax(0, 1fr);
+.chat-item > .hidden-value--compact {
+  grid-column: 1;
+  grid-row: 1;
 }
 
 .reasoning-toggle {
+  grid-column: -3;
+  grid-row: 1;
   padding: 0 var(--space-1);
   border: 0;
   background: transparent;
@@ -441,6 +447,10 @@
 }
 
 /* Standalone reasoning falls back to a native disclosure with a rule in the seat's colour. */
+.chat-item--reasoning > .reasoning {
+  grid-column: 1 / -1;
+}
+
 .reasoning {
   margin-top: var(--space-1);
   padding-left: var(--space-3);

@@ -375,11 +375,18 @@ export function ChatLog({ run, games }: ChatLogProps) {
   const showRecipients = spectator || run.game.finished;
   const names = run.game.names;
   // The spectator sees the private entries with the compact mark, so the chat explains the mark once, at its top.
-  const showsMark =
+  const hasMarks =
     spectator &&
     items.some((item) => item.kind === "entry" && item.entry.audience.kind !== "public");
 
-  const showsToggle = items.some((item) => item.kind === "entry" && item.reasoning.length > 0);
+  const hasToggles = items.some((item) => item.kind === "entry" && item.reasoning.length > 0);
+  const listClasses = [
+    "chat-items",
+    hasMarks && "chat-items--marks",
+    hasToggles && "chat-items--toggles",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   // Keeps the newest entry in view after every change, unless the user has scrolled up.
   useLayoutEffect(() => {
@@ -415,13 +422,13 @@ export function ChatLog({ run, games }: ChatLogProps) {
             </button>
           )}
         </div>
-        {showsMark && (
+        {hasMarks && (
           <p className="chat-legend">
             <HiddenValue />
             <span>A mark before an entry means that the players may not see it.</span>
           </p>
         )}
-        {showsToggle && (
+        {hasToggles && (
           <p className="chat-legend">
             <ReasoningChevron />
             <span>Opens the model's reasoning for that line.</span>
@@ -439,7 +446,7 @@ export function ChatLog({ run, games }: ChatLogProps) {
         {items.length === 0 ? (
           <p className="empty-state">Nothing has been said or done in this game yet.</p>
         ) : (
-          <ol className="chat-items">
+          <ol className={listClasses}>
             {items.map((item) =>
               item.kind === "entry" ? (
                 <EntryRow

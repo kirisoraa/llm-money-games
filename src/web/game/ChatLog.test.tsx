@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { HIDDEN_LABEL } from "../format.js";
@@ -51,6 +52,71 @@ describe("ChatLog", () => {
     expect(document.querySelector(".log-speaker .seat")?.textContent).toBe("Seat 2 · Ben");
     expect(screen.getByText(/submitted a choice/)).toBeTruthy();
     expect(screen.queryByText("A later game.", { exact: false })).toBeNull();
+  });
+
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])("shares columns with marks=%s and toggles=%s", (hasMarks, hasToggles) => {
+    const run = runOf({
+      log: [
+        entry(0, "game1", { type: "message", seat: 0, text: "Public." }),
+        entry(
+          1,
+          "game1",
+          { type: "message", seat: 2, text: "Output." },
+          hasMarks ? { audience: { kind: "seats", seats: [2] } } : {},
+        ),
+      ],
+      turns: [
+        ...(hasToggles
+          ? [turn({ index: 0, seat: 2, game: "game1", cursor: 1, reasoning: ["Inline."] })]
+          : []),
+        turn({ index: 1, seat: 3, game: "game1", cursor: 2, reasoning: ["Standalone."] }),
+      ],
+    });
+    const style = document.createElement("style");
+    style.textContent = readFileSync("src/web/styles/game.css", "utf8");
+    document.head.append(style);
+    try {
+      render(<ChatLog run={run} games={games} />);
+      const list = screen.getByRole("list");
+      expect(list.classList.contains("chat-items--marks")).toBe(hasMarks);
+      expect(list.classList.contains("chat-items--toggles")).toBe(hasToggles);
+      expect(getComputedStyle(list).gridTemplateColumns).toBe(
+        `${hasMarks ? "auto " : ""}${hasToggles ? "auto " : ""}minmax(0px, 1fr)`,
+      );
+      for (const row of Array.from(list.children)) {
+        expect(getComputedStyle(row).gridColumn).toBe("1 / -1");
+        expect(getComputedStyle(row).gridTemplateColumns).toBe("subgrid");
+      }
+      const entries = list.querySelectorAll(".chat-entry");
+      expect(entries).toHaveLength(2);
+      for (const entry of entries) {
+        expect(getComputedStyle(entry).gridColumn).toBe("-2");
+        expect(getComputedStyle(entry).gridRow).toBe("1");
+      }
+      if (hasMarks) {
+        expect(getComputedStyle(screen.getByRole("img", { name: HIDDEN_LABEL })).gridColumn).toBe(
+          "1",
+        );
+      }
+      if (hasToggles) {
+        const toggle = screen.getByRole("button", { name: "Reasoning of Seat 3 · Cid" });
+        expect(getComputedStyle(toggle).gridColumn).toBe("-3");
+        fireEvent.click(toggle);
+        expect(
+          getComputedStyle(screen.getByText("Inline.").closest(".reasoning-inline")!).gridColumn,
+        ).toBe("1 / -1");
+      }
+      expect(getComputedStyle(screen.getByText(/^Reasoning ·/).parentElement!).gridColumn).toBe(
+        "1 / -1",
+      );
+    } finally {
+      style.remove();
+    }
   });
 
   it("collapses a long rules entry to its first sentence, with a disclosure for the full rules", () => {
