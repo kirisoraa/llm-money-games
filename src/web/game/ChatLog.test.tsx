@@ -167,30 +167,88 @@ describe("ChatLog", () => {
     expect(document.querySelector(".chat-legend")).toBeNull();
   });
 
-  it("opens each reasoning block only when the user asks, and under its turn", () => {
+  it("keeps a standalone disclosure when the turn has no output line", () => {
     const run = runOf({
-      log: [entry(0, "game1", { type: "message", seat: 2, text: "Let me see." })],
-      turns: [
-        turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Weighing the odds."] }),
-      ],
+      log: [entry(0, "game1", { type: "gm", text: "Round 1.", tag: "phase" })],
+      turns: [turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Hmm."] })],
     });
     const { container } = render(<ChatLog run={run} games={games} />);
-
     const block = container.querySelector("details.reasoning") as HTMLDetailsElement;
-    expect(block).toBeTruthy();
     expect(block.open).toBe(false);
     expect(block.querySelector("summary")?.textContent).toBe(
       "Reasoning · Seat 3 · Cid · attempt 1",
     );
-    expect(block.querySelector("pre")?.textContent).toBe("Weighing the odds.");
-
     fireEvent.click(block.querySelector("summary") as HTMLElement);
     expect(block.open).toBe(true);
+    expect(block.querySelector("pre")?.textContent).toBe("Hmm.");
+    expect(screen.queryByText("Opens the model's reasoning for that line.")).toBeNull();
+  });
 
-    // The reasoning comes after the entry of its turn.
-    const items = Array.from(container.querySelectorAll(".chat-items > li"));
-    expect(items[0]?.textContent).toContain("Let me see.");
-    expect(items[1]?.classList.contains("chat-item--reasoning")).toBe(true);
+  it("opens and closes inline attempts via a focusable native button after the hidden mark", () => {
+    const run = runOf({
+      log: [
+        entry(
+          0,
+          "game1",
+          { type: "message", seat: 2, text: "Let me see." },
+          {
+            audience: { kind: "seats", seats: [2] },
+          },
+        ),
+      ],
+      turns: [
+        turn({
+          index: 0,
+          seat: 2,
+          game: "game1",
+          cursor: 0,
+          reasoning: ["Weighing the odds.", "Trying again."],
+          failures: ["invalid"],
+        }),
+      ],
+    });
+    render(<ChatLog run={run} games={games} />);
+    const row = screen.getByRole("listitem");
+    const name = "Reasoning of Seat 3 · Cid";
+    const toggle = within(row).getByRole("button", { name });
+    expect(toggle).toBeInstanceOf(HTMLButtonElement);
+    expect(toggle.getAttribute("type")).toBe("button");
+    expect(toggle.getAttribute("title")).toBe(name);
+    expect(row.children[0]?.getAttribute("aria-label")).toBe(HIDDEN_LABEL);
+    expect(row.children[1]).toBe(toggle);
+    expect(row.children[2]?.textContent).toContain("Let me see.");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(panel?.parentElement).toBe(row);
+    expect(panel?.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getAllByText("Opens the model's reasoning for that line.")).toHaveLength(1);
+
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+    // jsdom does not synthesize the native click from Enter/Space. detail: 0 models keyboard activation.
+    fireEvent.click(toggle, { detail: 0 });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel?.hidden).toBe(false);
+    expect(within(row).getByText("Attempt 1 · rejected")).toBeTruthy();
+    expect(within(row).getByText("Attempt 2")).toBeTruthy();
+    expect(within(row).getByText("Weighing the odds.")).toBeTruthy();
+    expect(within(row).getByText("Trying again.")).toBeTruthy();
+    fireEvent.click(toggle, { detail: 0 });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(panel?.hidden).toBe(true);
+  });
+
+  it("explains the toggle in the player view and omits the label for a single attempt", () => {
+    const run = runOf({
+      view: { kind: "player", seat: 2 },
+      log: [entry(0, "game1", { type: "submitted", seat: 2 })],
+      turns: [turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Thinking"] })],
+    });
+    render(<ChatLog run={run} games={games} />);
+    expect(screen.getAllByText("Opens the model's reasoning for that line.")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning of Seat 3 · Cid" }));
+    expect(screen.getByText("Thinking")).toBeTruthy();
+    expect(screen.queryByText(/^Attempt /)).toBeNull();
   });
 
   it("names the scroll region of the log with the heading, as a log that can take the focus", () => {

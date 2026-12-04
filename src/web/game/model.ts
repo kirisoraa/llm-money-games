@@ -1,6 +1,6 @@
 /**
  * The pure parts of the game views: which games a tab shows, the status of each seat, the order of the chat and
- * reasoning items, the announcements of new log entries, and the labels of the phase. Nothing here touches the
+ * the attachment of reasoning to turn output, the announcements of new log entries, and the labels of the phase. Nothing here touches the
  * DOM, so the rules can be tested without the browser. The input is always a projection (RunView), so every
  * value here is already what the viewer may see.
  */
@@ -16,7 +16,7 @@ import type {
   Phase,
 } from "../../engine/types.js";
 import type { PlayerSetupView, RunView } from "../../run/projection.js";
-import type { AttemptRecord, TurnRecord } from "../../run/types.js";
+import type { TurnRecord } from "../../run/types.js";
 import { formatMoney, seatName } from "../format.js";
 import { type TabId, tabForPhase } from "../tabs.js";
 
@@ -236,9 +236,18 @@ export function formatElapsed(ms: number): string {
   return `${minutes}:${ss}`;
 }
 
-/** One item of the chat: a log entry, or the reasoning of one attempt, placed under its turn. */
+/** One attempt with reasoning attached to a line of turn output. */
+export interface ReasoningAttempt {
+  key: string;
+  seat: Seat;
+  attemptNumber: number;
+  text: string;
+  rejected: boolean;
+}
+
+/** One item of the chat: a log entry, or standalone reasoning when a turn has no visible output to anchor it. */
 export type ChatItem =
-  | { kind: "entry"; key: string; sortAt: number; entry: LogEntry }
+  | { kind: "entry"; key: string; sortAt: number; entry: LogEntry; reasoning: ReasoningAttempt[] }
   | {
       kind: "reasoning";
       key: string;
@@ -248,40 +257,85 @@ export type ChatItem =
       text: string;
     };
 
+/** The actor whose output a log entry represents. */
+function entryActor(body: LogBody): Seat | null {
+  switch (body.type) {
+    case "message":
+    case "submitted":
+    case "choice":
+    case "done":
+    case "draft-split":
+      return body.seat;
+    case "money":
+    case "medals":
+      return typeof body.from === "number" ? body.from : null;
+    case "gm":
+      return null;
+  }
+}
+
 /**
- * The chat of the given games, in order. A log entry sits at its id. The turn's reasoning sits after the entries that
- * the turn wrote: before the first entry of the next turn in the list, or at the end for the last turn. A turn's
- * entries run from its logCursor up to the next turn's logCursor (see TurnRecord). A player view lacks the other
- * seats' turns, so the next turn can be one of those, and then the entries of the hidden turns stay in this span.
+ * The chat of the given games, in order. A turn's reasoning attaches to its seat's first shown entry from its logCursor
+ * up to (but not including) the next visible turn's logCursor. Without an anchor, reasoning sits at the end of that span.
  */
 export function chatItems(run: RunView, games: readonly GameId[]): ChatItem[] {
   const shown = new Set<GameId>(games);
-  const items: ChatItem[] = [];
+  const entries = run.game.log
+    .filter((entry) => shown.has(entry.game))
+    .sort((a, b) => a.id - b.id)
+    .map((entry): Extract<ChatItem, { kind: "entry" }> => ({
+      kind: "entry",
+      key: `entry-${entry.id}`,
+      sortAt: entry.id,
+      entry,
+      reasoning: [],
+    }));
+  const items: ChatItem[] = [...entries];
+  let start = 0;
   run.turns.forEach((turn, position) => {
     if (!shown.has(turn.request.game)) {
       return;
     }
-    const following = run.turns[position + 1];
-    const sortAt = following === undefined ? Number.POSITIVE_INFINITY : following.logCursor - 0.5;
-    turn.attempts.forEach((attempt: AttemptRecord, index) => {
-      if (attempt.reasoning === null) {
-        return;
-      }
-      items.push({
-        kind: "reasoning",
-        key: `reasoning-${turn.index}-${index}`,
-        sortAt,
-        turn,
-        attemptNumber: index + 1,
-        text: attempt.reasoning,
-      });
-    });
-  });
-  for (const entry of run.game.log) {
-    if (shown.has(entry.game)) {
-      items.push({ kind: "entry", key: `entry-${entry.id}`, sortAt: entry.id, entry });
+    const attempts = turn.attempts.flatMap((attempt, index): ReasoningAttempt[] =>
+      attempt.reasoning === null
+        ? []
+        : [
+            {
+              key: `reasoning-${turn.index}-${index}`,
+              seat: turn.seat,
+              attemptNumber: index + 1,
+              text: attempt.reasoning,
+              rejected: attempt.failure !== null,
+            },
+          ],
+    );
+    if (attempts.length === 0) {
+      return;
     }
-  }
+    const end = run.turns[position + 1]?.logCursor ?? Number.POSITIVE_INFINITY;
+    // Turn cursors advance in log order, even when the projection omits a turn.
+    while ((entries[start]?.sortAt ?? Number.POSITIVE_INFINITY) < turn.logCursor) {
+      start += 1;
+    }
+    let anchor: (typeof entries)[number] | undefined;
+    for (let i = start; ; i += 1) {
+      const candidate = entries[i];
+      if (candidate === undefined || candidate.sortAt >= end) {
+        break;
+      }
+      if (entryActor(candidate.entry.body) === turn.seat) {
+        anchor = candidate;
+        break;
+      }
+    }
+    if (anchor !== undefined) {
+      anchor.reasoning.push(...attempts);
+    } else {
+      for (const { key, attemptNumber, text } of attempts) {
+        items.push({ kind: "reasoning", key, sortAt: end - 0.5, turn, attemptNumber, text });
+      }
+    }
+  });
   // The sort is stable, so reasoning items that share a place keep the order of their turns.
   return items.sort((a, b) => {
     if (a.sortAt === b.sortAt) {

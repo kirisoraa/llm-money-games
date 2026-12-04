@@ -15,7 +15,13 @@ import type {
   PendingRequest,
 } from "../../../engine/types.js";
 import type { PlayerSetupView, RunView } from "../../../run/projection.js";
-import type { RunError, RunStatus, TurnRecord, ViewMode } from "../../../run/types.js";
+import type {
+  AttemptRecord,
+  RunError,
+  RunStatus,
+  TurnRecord,
+  ViewMode,
+} from "../../../run/types.js";
 
 export const NAMES = ["Ann", "Ben", "Cid", "Dee", "Eve"];
 
@@ -80,7 +86,7 @@ function requestFor(seat: Seat, game: GameId, round: number | null): PendingRequ
 
 /**
  * A turn record. Each entry of `reasoning` is one attempt, and null means an attempt without reasoning. The turn
- * starts at `cursor`, the log length when the turn was asked.
+ * starts at `cursor`, the log length when the turn was asked. `failures` is indexed by attempt.
  */
 export function turn(options: {
   index: number;
@@ -89,9 +95,10 @@ export function turn(options: {
   cursor: number;
   round?: number | null;
   reasoning?: (string | null)[];
+  failures?: AttemptRecord["failure"][];
 }): TurnRecord {
   const round = options.round === undefined ? 1 : options.round;
-  const attempts = (options.reasoning ?? []).map((reasoning) => ({
+  const attempts = (options.reasoning ?? []).map((reasoning, index) => ({
     startedAt: "2026-01-31T15:00:00.000Z",
     finishedAt: "2026-01-31T15:00:01.000Z",
     source: "llm" as const,
@@ -99,7 +106,7 @@ export function turn(options: {
     rawOutput: "",
     reasoning,
     error: null,
-    failure: null,
+    failure: options.failures?.[index] ?? null,
     durationMs: 1000,
   }));
   return {

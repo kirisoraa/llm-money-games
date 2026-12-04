@@ -255,36 +255,91 @@ describe("chatItems", () => {
     expect(items.map((item) => item.key)).toEqual(["entry-0", "entry-2"]);
   });
 
-  it("places the reasoning of a turn after its entries and before the next turn", () => {
+  it("attaches attempts to the first shown output by the turn seat", () => {
     const run = runOf({
       log: [
-        entry(0, "game1", { type: "gm", text: "ask", tag: "phase" }),
-        entry(1, "game1", { type: "message", seat: 0, text: "hello" }),
-        entry(2, "game1", { type: "done", seat: 0 }),
-        entry(3, "game1", { type: "message", seat: 1, text: "reply" }),
+        entry(0, "game1", { type: "message", seat: 2, text: "Let me see." }),
+        entry(1, "game1", { type: "submitted", seat: 2 }),
       ],
       turns: [
-        turn({ index: 0, seat: 0, game: "game1", cursor: 0, reasoning: ["first thoughts"] }),
-        turn({ index: 1, seat: 1, game: "game1", cursor: 3, reasoning: [null, "second thoughts"] }),
+        turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Weighing the odds."] }),
       ],
     });
-    const keys = chatItems(run, ["game1"]).map((item) => item.key);
-    expect(keys).toEqual([
-      "entry-0",
-      "entry-1",
-      "entry-2",
-      "reasoning-0-0",
-      "entry-3",
-      "reasoning-1-1",
+    expect(chatItems(run, ["game1"])).toMatchObject([
+      {
+        key: "entry-0",
+        reasoning: [
+          {
+            key: "reasoning-0-0",
+            seat: 2,
+            attemptNumber: 1,
+            text: "Weighing the odds.",
+            rejected: false,
+          },
+        ],
+      },
+      { key: "entry-1", reasoning: [] },
     ]);
   });
 
-  it("puts the reasoning of the last turn at the end of the log", () => {
+  it("uses the transfer sender, and skips out-of-span and unshown entries", () => {
     const run = runOf({
-      log: [entry(0, "game1", { type: "message", seat: 0, text: "hi" })],
-      turns: [turn({ index: 0, seat: 0, game: "game1", cursor: 0, reasoning: ["thinking"] })],
+      log: [
+        entry(0, "game1", { type: "done", seat: 2 }),
+        entry(1, "game2", { type: "done", seat: 2 }),
+        entry(2, "game1", { type: "money", from: "game", to: 2, amount: 100, reason: "prize" }),
+        entry(3, "game1", { type: "message", seat: 1, text: "Another seat" }),
+        entry(4, "game1", { type: "money", from: 2, to: 1, amount: 100, reason: "gift" }),
+        entry(5, "game1", { type: "medals", from: 2, to: 1, count: 1, reason: "gift" }),
+      ],
+      turns: [
+        turn({
+          index: 0,
+          seat: 2,
+          game: "game1",
+          cursor: 1,
+          reasoning: ["Retry", "Gift"],
+          failures: ["invalid"],
+        }),
+        turn({ index: 1, seat: 2, game: "game1", cursor: 5, reasoning: [null, "Medals"] }),
+      ],
     });
-    expect(chatItems(run, ["game1"]).map((item) => item.key)).toEqual(["entry-0", "reasoning-0-0"]);
+    expect(chatItems(run, ["game1"])).toMatchObject([
+      { key: "entry-0", reasoning: [] },
+      { key: "entry-2", reasoning: [] },
+      { key: "entry-3", reasoning: [] },
+      {
+        key: "entry-4",
+        reasoning: [
+          { attemptNumber: 1, text: "Retry", rejected: true },
+          { attemptNumber: 2, text: "Gift", rejected: false },
+        ],
+      },
+      { key: "entry-5", reasoning: [{ attemptNumber: 2, text: "Medals", rejected: false }] },
+    ]);
+  });
+
+  it("keeps standalone reasoning at the end of its span when no entry has the turn's actor", () => {
+    const run = runOf({
+      log: [
+        entry(0, "game1", { type: "gm", text: "Round 1.", tag: "phase" }),
+        entry(1, "game1", { type: "done", seat: 2 }),
+      ],
+      turns: [
+        turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Hmm."] }),
+        turn({ index: 1, seat: 2, game: "game2", cursor: 1 }),
+      ],
+    });
+    expect(chatItems(run, ["game1"])).toMatchObject([
+      { key: "entry-0", reasoning: [] },
+      { kind: "reasoning", key: "reasoning-0-0", text: "Hmm." },
+      { key: "entry-1", reasoning: [] },
+    ]);
+    expect(
+      chatItems(runOf({ log: run.game.log.slice(0, 1), turns: run.turns.slice(0, 1) }), [
+        "game1",
+      ]).map((item) => item.key),
+    ).toEqual(["entry-0", "reasoning-0-0"]);
   });
 
   it("numbers the attempts of a turn from one and skips the attempts without reasoning", () => {

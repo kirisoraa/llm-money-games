@@ -1,8 +1,8 @@
 /**
  * The chat log of one tab's games. Gamemaster messages, player messages in the seat colour, money and medal transfers
  * as ledger lines, and private or spectator-only entries with the hidden treatment. A gamemaster entry for some seats names
- * them, in the spectator view and in a finished run. The reasoning of each attempt is a
- * collapsed disclosure under its turn; it opens with Enter or Space, as a native summary does. The log stays at the
+ * them, in the spectator view and in a finished run. Reasoning opens below its output line with a button, or in a
+ * standalone disclosure if there is no output line. Both controls work with Enter and Space. The log stays at the
  * newest entry until the user scrolls up, and then a "Jump to latest" control appears.
  */
 
@@ -13,7 +13,7 @@ import type { RunView } from "../../run/projection.js";
 import { HiddenValue } from "../components/HiddenValue.js";
 import { SeatLabel } from "../components/SeatLabel.js";
 import { formatMoney, seatName, seatStyle } from "../format.js";
-import { type ChatItem, chatItems, splitFirstSentence } from "./model.js";
+import { type ChatItem, type ReasoningAttempt, chatItems, splitFirstSentence } from "./model.js";
 
 /** How close to the end, in pixels, still counts as being at the newest entry. */
 const AT_END_PX = 24;
@@ -222,21 +222,27 @@ function EntryBody({
  * One log entry. A private entry is marked: for the spectator, the compact mark sits before the first line, on the same
  * line as the seat label; for a seat, the entry says who may see it. The recipients of a gamemaster entry are shown to the
  * spectator and in a finished run (`showRecipients`). A seat in a run that is still going sees only the entries that
- * name it, and it names only the other recipients of those entries ("you" is its own seat).
+ * name it, and it names only the other recipients of those entries ("you" is its own seat). Reasoning, when attached,
+ * opens across the full row below the entry.
  */
 function EntryRow({
   entry,
+  reasoning,
   names,
   spectator,
   viewer,
   showRecipients,
 }: {
   entry: LogEntry;
+  reasoning: readonly ReasoningAttempt[];
   names: readonly string[];
   spectator: boolean;
   viewer: Seat | null;
   showRecipients: boolean;
 }) {
+  const reasoningId = useId();
+  const [reasoningOpen, setReasoningOpen] = useState(false);
+  const firstAttempt = reasoning[0];
   const isPrivate = entry.audience.kind !== "public";
   const marked = isPrivate && spectator;
   // A seat reads its own private entries as addressed to it while the run goes on. A finished run names the recipients.
@@ -269,14 +275,57 @@ function EntryRow({
   if (marked) {
     classes += " chat-item--marked";
   }
+  if (firstAttempt !== undefined) {
+    classes += " chat-item--with-reasoning";
+  }
+  const toggleLabel = firstAttempt && `Reasoning of ${seatName(firstAttempt.seat, names)}`;
   return (
     <li className={classes} data-entry-type={entry.body.type}>
       {marked && <HiddenValue compact focusable />}
+      {firstAttempt !== undefined && (
+        <button
+          type="button"
+          className="reasoning-toggle"
+          style={seatStyle(firstAttempt.seat)}
+          aria-expanded={reasoningOpen}
+          aria-controls={reasoningId}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => setReasoningOpen(!reasoningOpen)}
+        >
+          <ReasoningChevron />
+        </button>
+      )}
       <div className="chat-entry">
         {labelShown && <span className="log-label">{privateLabel}</span>}
         <EntryBody body={entry.body} names={names} recipients={recipients} toYou={toYou} />
       </div>
+      {firstAttempt !== undefined && (
+        <div className="reasoning-inline" id={reasoningId} hidden={!reasoningOpen}>
+          {reasoningOpen &&
+            reasoning.map((attempt) => (
+              <div key={attempt.key}>
+                {reasoning.length > 1 && (
+                  <span className="reasoning-attempt-label">
+                    Attempt {attempt.attemptNumber}
+                    {attempt.rejected && " · rejected"}
+                  </span>
+                )}
+                <pre className="reasoning-text">{attempt.text}</pre>
+              </div>
+            ))}
+        </div>
+      )}
     </li>
+  );
+}
+
+/** The same chevron identifies a reasoning toggle and its legend. */
+function ReasoningChevron() {
+  return (
+    <span className="reasoning-chevron" aria-hidden="true">
+      ▸
+    </span>
   );
 }
 
@@ -330,6 +379,8 @@ export function ChatLog({ run, games }: ChatLogProps) {
     spectator &&
     items.some((item) => item.kind === "entry" && item.entry.audience.kind !== "public");
 
+  const showsToggle = items.some((item) => item.kind === "entry" && item.reasoning.length > 0);
+
   // Keeps the newest entry in view after every change, unless the user has scrolled up.
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -370,6 +421,12 @@ export function ChatLog({ run, games }: ChatLogProps) {
             <span>A mark before an entry means that the players may not see it.</span>
           </p>
         )}
+        {showsToggle && (
+          <p className="chat-legend">
+            <ReasoningChevron />
+            <span>Opens the model's reasoning for that line.</span>
+          </p>
+        )}
       </div>
       <div
         ref={listRef}
@@ -388,6 +445,7 @@ export function ChatLog({ run, games }: ChatLogProps) {
                 <EntryRow
                   key={item.key}
                   entry={item.entry}
+                  reasoning={item.reasoning}
                   names={names}
                   spectator={spectator}
                   viewer={viewer}
