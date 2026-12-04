@@ -8,7 +8,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_RULES } from "../../engine/config.js";
 import { formatMoney } from "../../engine/money.js";
-import { runOf } from "../game/__fixtures__/runView.js";
+import { entry, runOf } from "../game/__fixtures__/runView.js";
 import { runMaximum } from "../stats/maxima.js";
 import { VisualizationsTab } from "./VisualizationsTab.js";
 
@@ -23,6 +23,19 @@ afterEach(() => {
 function standings(): HTMLElement {
   return screen.getByRole("table", { name: "Standings" });
 }
+
+/**
+ * A finished run with two prizes in the log: Ann wins $450 in Game 1 and Dee $700 in Game 4. The standings and
+ * the balance chart of the tab show the same money.
+ */
+const CHART_RUN = runOf({
+  finished: true,
+  log: [
+    entry(1, "game1", { type: "money", amount: 45000, from: "game", to: 0, reason: "prize" }),
+    entry(2, "game4", { type: "money", amount: 70000, from: "game", to: 3, reason: "prize" }),
+  ],
+  balances: [45000, 0, 0, 70000, 0],
+});
 
 /** The cells of the seat row with the given seat number, in column order: Seat, Player, Balance, Share, Medals. */
 function seatRow(table: HTMLElement, seat: number): Element[] {
@@ -162,6 +175,33 @@ describe("VisualizationsTab: a loaded run", () => {
       <VisualizationsTab run={runOf({ view: { kind: "player", seat: 1 }, finished: true })} />,
     );
     expect(screen.queryByText(/stays hidden until the run ends/)).toBeNull();
+  });
+
+  it("draws the balance chart in .viz-charts, under the standings", () => {
+    const { container } = render(<VisualizationsTab run={CHART_RUN} />);
+    const charts = container.querySelector("div.viz-charts");
+    expect(charts).toBeTruthy();
+    // The chart is a figure with its caption, and the standings table sits before it.
+    const figure = charts?.querySelector("figure");
+    expect(figure).toBeTruthy();
+    expect(figure?.querySelector("figcaption")?.textContent).toContain("Balance over the run");
+    expect(container.querySelector(".visualizations > .viz-section")).toBeTruthy();
+  });
+
+  it("matches the standings balances in the last column of the chart's numbers table", () => {
+    const { container } = render(<VisualizationsTab run={CHART_RUN} />);
+    const table = container.querySelector("div.viz-charts table") as HTMLElement;
+    for (const seat of [1, 2, 3, 4, 5]) {
+      const standingsBalance = seatRow(standings(), seat)[2]?.textContent ?? "";
+      const row = within(table)
+        .getAllByRole("row")
+        .find((candidate) =>
+          (candidate.querySelector("th")?.textContent ?? "").startsWith(`Seat ${seat}`),
+        );
+      const cells = Array.from(row?.children ?? []);
+      // The last column is the balance at the end of the last segment, which is the seat's balance.
+      expect(cells.at(-1)?.textContent).toBe(standingsBalance);
+    }
   });
 
   it("shows the new balance when the run updates", () => {

@@ -1,6 +1,7 @@
 /**
- * The Visualizations tab: the banked money and the medals of each player as charts. The chart tickets add their
- * sections to the `.viz-charts` container (see docs/DESIGN.md, section 9); for now it is empty. Above it the tab
+ * The Visualizations tab: the banked money and the medals of each player as charts. The charts sit in the
+ * `.viz-charts` container (see docs/DESIGN.md, section 9); it holds the balance chart for now, and the chart tickets
+ * add the money, medals and gift charts after it. Above the charts the tab
  * shows the heading, one line, the seat legend with each seat's player type, and the standings table: every seat's
  * balance, its share of the most one player can win from the game's own prizes, and its medals. A balance the
  * viewer may not see shows the shared hidden mark in the balance and the share cells. In a player view of an
@@ -12,6 +13,7 @@
 
 import { useId } from "react";
 import { DEFAULT_RULES } from "../../engine/config.js";
+import { BalanceChart } from "./BalanceChart.js";
 import { SEATS, type Seat } from "../../engine/seats.js";
 import type { RunView } from "../../run/projection.js";
 import { HiddenValue } from "../components/HiddenValue.js";
@@ -156,7 +158,9 @@ export function VisualizationsTab({ run, loading = false, error = null }: Visual
       {hiddenNotice !== null && <p className="notice">{hiddenNotice}</p>}
       {/* The chart tickets add their sections here, in this order: balance over the run, money per game,
        * medals over the run, gifts (docs/DESIGN.md, section 9). */}
-      <div className="viz-charts" />
+      <div className="viz-charts">
+        <BalanceChart run={run} />
+      </div>
     </div>
   );
 }

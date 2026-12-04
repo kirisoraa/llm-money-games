@@ -1,5 +1,5 @@
 /*
- * The Visualizations tab: the heading, the intro line, the seat legend, the standings table and the charts slot
+ * The Visualizations tab: the heading, the intro line, the seat legend, the standings table and the charts
  * (docs/DESIGN.md, section 9). Every value is a token from tokens.css. The tab is not narrowed: the panel sits in
  * the app's main column, which is as wide as --content-wide allows (app.css), like the game tabs.
  */
@@ -95,4 +95,98 @@
 .viz-charts {
   display: grid;
   gap: var(--space-6);
+}
+
+/*
+ * The charts (docs/DESIGN.md, section 9): a figure with a caption, the chart itself and a disclosure with the
+ * same numbers as a table. The chart measures the width of its own frame, so the frame only has to be wide;
+ * the height is the --chart-height token, and the SVG is drawn for the pixels of CHART_HEIGHT_PX in
+ * StepLineChart.tsx, which is the token at the 16px root size.
+ */
+.viz-chart {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.viz-chart-caption {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.viz-chart-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.viz-chart-line {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.viz-chart-toggle {
+  /* The checkbox of the maximum line sits between the caption and the chart, on one line of its own. */
+  justify-self: start;
+}
+
+.viz-chart-numbers summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.viz-chart-numbers .viz-table {
+  margin-top: var(--space-2);
+}
+
+/*
+ * The step line chart. The frame is the measured box, the SVG is drawn into it at its own pixel size, and the
+ * rules and the grid lines are hairlines in the rule colour (DESIGN.md 9.1). The line of a series takes its
+ * colour from the element's own style, and the numbers are in the mono face (DESIGN.md 9.3).
+ */
+.step-chart-frame {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.step-chart {
+  display: block;
+  width: 100%;
+  height: var(--chart-height);
+}
+
+.step-chart-rule {
+  stroke: var(--color-rule);
+  stroke-width: var(--border-hairline);
+}
+
+/* The strong border width, so a seat's line reads as clearly as a seat's chip. */
+.step-chart-line {
+  fill: none;
+  stroke-width: var(--border-strong);
+}
+
+.step-chart-line--dashed {
+  stroke-dasharray: 6 4;
+}
+
+.step-chart-tick {
+  font-size: var(--text-xs);
+  fill: var(--color-ink-muted);
+}
+
+.step-chart-band {
+  font-size: var(--text-xs);
+  fill: var(--color-ink);
+}
+
+/* A band the run has not reached: empty, with its label in the muted colour. */
+.step-chart-band--muted {
+  fill: var(--color-ink-muted);
+}
+
+/* The direct label at the right end of a line. Its colour is the seat's own, set on the element. */
+.step-chart-end {
+  font-size: var(--text-sm);
 }
