@@ -126,7 +126,8 @@
 }
 
 .viz-chart-toggle {
-  /* The checkbox of the maximum line sits between the caption and the chart, on one line of its own. */
+  /* The checkboxes of the balance chart — the maximum line, and the crop before the briefcase money —
+     sit between the caption and the chart, each on one line of its own. */
   justify-self: start;
 }
 

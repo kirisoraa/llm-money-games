@@ -49,6 +49,17 @@ const MAXIMUM = runMaximum(DEFAULT_RULES);
 /** The most one player could win by the end of the market band, in cents: the market pays nothing. */
 const MAXIMUM_AT_MARKET = cumulativeMaxima(DEFAULT_RULES).market;
 
+/**
+ * A finished run with one more event than `LOG`: Game 5 pays Cid $5,000, so the run has briefcase money
+ * and the balance at the end of the market differs from the final one.
+ */
+const CROP_LOG: LogEntry[] = [...LOG, money(6, "game5", "game", 2, 500000)];
+
+const CROP_BALANCES = [45000, 95000, 505000, 70000, 30000];
+
+/** The balances of every seat at the end of the market: the Game 5 money is not banked yet. */
+const CROP_MARKET_BALANCES = [45000, 95000, 5000, 70000, 0];
+
 afterEach(() => {
   cleanup();
 });
@@ -142,6 +153,30 @@ function maximumBox(): HTMLInputElement {
   return screen.getByRole("checkbox", {
     name: "Show the most one player could win",
   }) as HTMLInputElement;
+}
+
+/** The checkbox that stops the chart before the briefcase money. */
+function cropBox(): HTMLInputElement {
+  return screen.getByRole("checkbox", {
+    name: "Stop before the briefcase money",
+  }) as HTMLInputElement;
+}
+
+/** The text of the band labels of the chart, in the order they are drawn. */
+function bandLabels(container: HTMLElement): (string | null)[] {
+  return Array.from(container.querySelectorAll("text.step-chart-band")).map(
+    (node) => node.textContent,
+  );
+}
+
+/** The top of the y axis, in dollars, read from the last tick label. */
+function axisTopDollars(container: HTMLElement): number {
+  return Number((tickLabels(container).at(-1) ?? "").replace(/[^\d]/g, ""));
+}
+
+/** The finished run with briefcase money: CROP_LOG, in the spectator view. */
+function briefcaseRun(): ReturnType<typeof runOf> {
+  return runOf({ finished: true, log: CROP_LOG, balances: CROP_BALANCES });
 }
 
 describe("BalanceChart: the figure", () => {
@@ -265,6 +300,107 @@ describe("BalanceChart: a run that has not started", () => {
     // All five seats end at $0, so they share one direct label: their numbers joined with " · ", then the
     // value (the chart merges the series that end at the same value).
     expect(endLabels(container)).toEqual(["1 · 2 · 3 · 4 · 5  $0"]);
+  });
+});
+
+describe("BalanceChart: the crop before the briefcase money", () => {
+  it("shows the checkbox, off by default, when the run has Game 5 money", () => {
+    const { container } = renderChart(briefcaseRun());
+    expect(cropBox().checked).toBe(false);
+    // With the crop off, the chart is the one the whole run draws: six bands and the final balances.
+    expect(bandLabels(container)).toEqual([
+      "Game 1",
+      "Game 2",
+      "Game 3",
+      "Game 4",
+      "Market",
+      "Game 5",
+    ]);
+    expect(endLabels(container)).toContain(`3 ${formatMoneyShort(505000)}`);
+  });
+
+  it("hides the checkbox for a run in the market window, before any briefcase money", () => {
+    // The market fixture: the run sits in the market window, so it has no Game 5 event yet.
+    const { container } = renderChart(
+      runOf({
+        phase: { game: "market", round: 1, discussion: null },
+        log: [money(1, "game1", "game", 0, 45000)],
+        balances: [45000, 0, 0, 0, 0],
+      }),
+    );
+    expect(
+      within(container).queryByRole("checkbox", { name: "Stop before the briefcase money" }),
+    ).toBeNull();
+  });
+
+  it("hides the checkbox for a run in Game 3, before any briefcase money", () => {
+    // The Game 3 fixture: stack gifts move stack money, not balances, and Game 5 is far away.
+    const { container } = renderChart(
+      runOf({ phase: { game: "game3", round: 2, discussion: null } }),
+    );
+    expect(
+      within(container).queryByRole("checkbox", { name: "Stop before the briefcase money" }),
+    ).toBeNull();
+  });
+
+  it("crops the chart to the five bands before Game 5 when the checkbox is on", () => {
+    const { container, plot } = renderChart(briefcaseRun());
+    fireEvent.click(cropBox());
+
+    // Five band labels, and no Game 5 label.
+    expect(bandLabels(container)).toEqual(["Game 1", "Game 2", "Game 3", "Game 4", "Market"]);
+    // The Market band counts as finished, so every line runs to its right edge.
+    for (const seat of [0, 1, 2, 3, 4]) {
+      expect(lineXs(container, `seat-${seat}`).at(-1)).toBeCloseTo(plot.right, 2);
+    }
+    // Cid ends at his balance after the market, $50, not at the $5,050 he holds after the briefcase.
+    expect(endLabels(container)).toContain(`3 ${formatMoneyShort(5000)}`);
+    expect(endLabels(container)).not.toContain(`3 ${formatMoneyShort(505000)}`);
+    // The accessible description names the values the cropped chart draws: the market balances.
+    expect(container.querySelector("svg")?.getAttribute("aria-label")).toBe(
+      CROP_MARKET_BALANCES.map(
+        (balance, seat) =>
+          `Seat ${seat + 1} · ${["Ann", "Ben", "Cid", "Dee", "Eve"][seat]} ${formatMoneyShort(balance)}`,
+      ).join(", "),
+    );
+  });
+
+  it("keeps the y axis below the briefcase money when the crop is on", () => {
+    const { container } = renderChart(briefcaseRun());
+    fireEvent.click(cropBox());
+    // The money up to the end of the market tops out at Ben's $950, so the axis stops below $2,000
+    // instead of reaching the $5,050 Cid holds after the briefcase, and the lines fill the plot height.
+    expect(axisTopDollars(container)).toBeLessThan(2000);
+  });
+
+  it("stops the maximum line at the end of the Market band when both checkboxes are on", () => {
+    const { container, plot } = renderChart(briefcaseRun());
+    fireEvent.click(cropBox());
+    fireEvent.click(maximumBox());
+
+    const maximum = container.querySelector('path[data-series-id="maximum"]');
+    expect(maximum).toBeTruthy();
+    expect(maximum?.getAttribute("class")).toContain("step-chart-line--dashed");
+    // The line runs to the right edge of the Market band and ends at the maximum before the briefcase.
+    expect(Math.max(...lineXs(container, "maximum"))).toBeCloseTo(plot.right, 2);
+    expect(endLabels(container)).toContain(`Maximum ${formatMoneyShort(MAXIMUM_AT_MARKET)}`);
+    // The y domain holds the maximum before the briefcase, but not the $9,995 of the whole run.
+    expect(axisTopDollars(container)).toBeGreaterThanOrEqual(MAXIMUM_AT_MARKET / 100);
+    expect(axisTopDollars(container)).toBeLessThan(MAXIMUM / 100);
+  });
+
+  it("keeps all six segments in the numbers table when the crop is on", () => {
+    const { container } = renderChart(briefcaseRun());
+    fireEvent.click(cropBox());
+    const table = numbers(container).querySelector("table") as HTMLElement;
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((node) => node.textContent),
+    ).toEqual(["Seat", "Game 1", "Game 2", "Game 3", "Game 4", "Market", "Game 5"]);
+    // Cid's Game 5 cell still holds the briefcase money the chart leaves out: his $50 from the market
+    // plus the $5,000 the briefcase pays him.
+    expect(numberRow(container, 2).at(-1)).toBe(formatMoney(505000));
   });
 });
 
