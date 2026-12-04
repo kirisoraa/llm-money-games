@@ -34,7 +34,9 @@ How to reply:
 - If the game rejects your reply, you will get the reason and must send one corrected JSON object.
 - The game never chooses for you. When a turn is forced, you must make the choice the request asks for.
 
-You see only what your seat is allowed to see. The status block shows which balances you can see, and hidden values appear as hidden.",
+You see only what your seat is allowed to see. The status block shows which balances you can see, and hidden values appear as hidden.
+
+Remember that you can and are encouraged to discuss strategy with other players before submitting your choice in every game - your first message in a round doesn't have to submit any choice. When post-round discussion is done, return 'done: true'. You are free to lie and deceive other players if you wish to do so.",
     "role": "system",
   },
   {

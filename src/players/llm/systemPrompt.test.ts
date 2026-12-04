@@ -73,4 +73,12 @@ describe("DEFAULT_SYSTEM_PROMPT", () => {
     );
     expect(DEFAULT_SYSTEM_PROMPT).not.toContain("your own balance and stack");
   });
+
+  it("ends with the discussion and deception paragraph after a blank line", () => {
+    expect(
+      DEFAULT_SYSTEM_PROMPT.endsWith(
+        "\n\nRemember that you can and are encouraged to discuss strategy with other players before submitting your choice in every game - your first message in a round doesn't have to submit any choice. When post-round discussion is done, return 'done: true'. You are free to lie and deceive other players if you wish to do so.",
+      ),
+    ).toBe(true);
+  });
 });
