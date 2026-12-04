@@ -1,7 +1,8 @@
 /**
  * The chat log of one tab's games. Gamemaster messages, player messages in the seat colour, money and medal transfers
  * as ledger lines, and private or spectator-only entries with the hidden treatment. A gamemaster entry for some seats names
- * them, in the spectator view and in a finished run. Reasoning opens below its output line with a button, or in a
+ * them, in the spectator view and in a finished run. The right-side aside holds ledger reasons and reasoning buttons.
+ * Reasoning opens below its output line with a button, or in a
  * standalone disclosure if there is no output line. Both controls work with Enter and Space. The log stays at the
  * newest entry until the user scrolls up, and then a "Jump to latest" control appears.
  */
@@ -172,7 +173,6 @@ function EntryBody({
           <span>
             <Party party={body.to} names={names} />
           </span>
-          <span className="log-label">{REASON_LABELS[body.reason] ?? body.reason}</span>
         </div>
       );
     case "medals":
@@ -187,7 +187,6 @@ function EntryBody({
           <span>
             {body.to === "removed" ? "Removed from play" : <Party party={body.to} names={names} />}
           </span>
-          <span className="log-label">{body.reason}</span>
         </div>
       );
     case "submitted":
@@ -275,31 +274,43 @@ function EntryRow({
   if (marked) {
     classes += " chat-item--marked";
   }
-  if (firstAttempt !== undefined) {
-    classes += " chat-item--with-reasoning";
+  const { body } = entry;
+  const reason =
+    body.type === "money"
+      ? (REASON_LABELS[body.reason] ?? body.reason)
+      : body.type === "medals"
+        ? body.reason
+        : null;
+  const hasAside = reason !== null || firstAttempt !== undefined;
+  if (hasAside) {
+    classes += " chat-item--with-aside";
   }
   const toggleLabel = firstAttempt && `Reasoning of ${seatName(firstAttempt.seat, names)}`;
   return (
     <li className={classes} data-entry-type={entry.body.type}>
       {marked && <HiddenValue compact focusable />}
-      {firstAttempt !== undefined && (
-        <button
-          type="button"
-          className="reasoning-toggle"
-          style={seatStyle(firstAttempt.seat)}
-          aria-expanded={reasoningOpen}
-          aria-controls={reasoningId}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={() => setReasoningOpen(!reasoningOpen)}
-        >
-          <ReasoningChevron />
-        </button>
-      )}
       <div className="chat-entry">
         {labelShown && <span className="log-label">{privateLabel}</span>}
-        <EntryBody body={entry.body} names={names} recipients={recipients} toYou={toYou} />
+        <EntryBody body={body} names={names} recipients={recipients} toYou={toYou} />
       </div>
+      {hasAside && (
+        <div className="chat-aside">
+          {reason !== null && <span className="log-label">{reason}</span>}
+          {firstAttempt !== undefined && (
+            <button
+              type="button"
+              className="reasoning-toggle log-label"
+              aria-expanded={reasoningOpen}
+              aria-controls={reasoningId}
+              aria-label={toggleLabel}
+              title={toggleLabel}
+              onClick={() => setReasoningOpen(!reasoningOpen)}
+            >
+              <ReasoningLabel />
+            </button>
+          )}
+        </div>
+      )}
       {firstAttempt !== undefined && (
         <div className="reasoning-inline" id={reasoningId} hidden={!reasoningOpen}>
           {reasoningOpen &&
@@ -320,12 +331,15 @@ function EntryRow({
   );
 }
 
-/** The same chevron identifies a reasoning toggle and its legend. */
-function ReasoningChevron() {
+/** The toggle and its legend share the same visible label. */
+function ReasoningLabel() {
   return (
-    <span className="reasoning-chevron" aria-hidden="true">
-      ▸
-    </span>
+    <>
+      Reasoning{" "}
+      <span className="reasoning-chevron" aria-hidden="true">
+        ▸
+      </span>
+    </>
   );
 }
 
@@ -380,13 +394,7 @@ export function ChatLog({ run, games }: ChatLogProps) {
     items.some((item) => item.kind === "entry" && item.entry.audience.kind !== "public");
 
   const hasToggles = items.some((item) => item.kind === "entry" && item.reasoning.length > 0);
-  const listClasses = [
-    "chat-items",
-    hasMarks && "chat-items--marks",
-    hasToggles && "chat-items--toggles",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const listClasses = ["chat-items", hasMarks && "chat-items--marks"].filter(Boolean).join(" ");
 
   // Keeps the newest entry in view after every change, unless the user has scrolled up.
   useLayoutEffect(() => {
@@ -430,8 +438,10 @@ export function ChatLog({ run, games }: ChatLogProps) {
         )}
         {hasToggles && (
           <p className="chat-legend">
-            <ReasoningChevron />
-            <span>Opens the model's reasoning for that line.</span>
+            <span className="log-label">
+              <ReasoningLabel />
+            </span>
+            <span>opens the model's reasoning for that line.</span>
           </p>
         )}
       </div>

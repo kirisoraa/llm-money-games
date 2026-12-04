@@ -62,7 +62,7 @@ describe("ChatLog", () => {
   ])("shares columns with marks=%s and toggles=%s", (hasMarks, hasToggles) => {
     const run = runOf({
       log: [
-        entry(0, "game1", { type: "message", seat: 0, text: "Public." }),
+        entry(0, "game1", { type: "gm", text: "Public.", tag: "phase" }),
         entry(
           1,
           "game1",
@@ -84,9 +84,8 @@ describe("ChatLog", () => {
       render(<ChatLog run={run} games={games} />);
       const list = screen.getByRole("list");
       expect(list.classList.contains("chat-items--marks")).toBe(hasMarks);
-      expect(list.classList.contains("chat-items--toggles")).toBe(hasToggles);
       expect(getComputedStyle(list).gridTemplateColumns).toBe(
-        `${hasMarks ? "auto " : ""}${hasToggles ? "auto " : ""}minmax(0px, 1fr)`,
+        `${hasMarks ? "auto " : ""}minmax(0px, 1fr) auto`,
       );
       for (const row of Array.from(list.children)) {
         expect(getComputedStyle(row).gridColumn).toBe("1 / -1");
@@ -94,8 +93,9 @@ describe("ChatLog", () => {
       }
       const entries = list.querySelectorAll(".chat-entry");
       expect(entries).toHaveLength(2);
+      expect(getComputedStyle(entries[0]!).gridColumn).toBe("-3 / -1");
+      expect(getComputedStyle(entries[1]!).gridColumn).toBe(hasToggles ? "-3 / -2" : "-3 / -1");
       for (const entry of entries) {
-        expect(getComputedStyle(entry).gridColumn).toBe("-2");
         expect(getComputedStyle(entry).gridRow).toBe("1");
       }
       if (hasMarks) {
@@ -105,7 +105,10 @@ describe("ChatLog", () => {
       }
       if (hasToggles) {
         const toggle = screen.getByRole("button", { name: "Reasoning of Seat 3 · Cid" });
-        expect(getComputedStyle(toggle).gridColumn).toBe("-3");
+        const aside = toggle.closest(".chat-aside")!;
+        expect(aside.previousElementSibling).toBe(entries[1]);
+        expect(getComputedStyle(aside).gridColumn).toBe("-2");
+        expect(getComputedStyle(aside).gridRow).toBe("1");
         fireEvent.click(toggle);
         expect(
           getComputedStyle(screen.getByText("Inline.").closest(".reasoning-inline")!).gridColumn,
@@ -150,9 +153,10 @@ describe("ChatLog", () => {
   it("shows money and medal transfers as ledger lines, with the amount right-aligned", () => {
     const run = runOf({
       log: [
-        entry(0, "game1", { type: "money", from: 0, to: "game", amount: 12345, reason: "stake" }),
+        entry(0, "game1", { type: "money", from: 0, to: "game", amount: 12345, reason: "bank" }),
         entry(1, "game1", { type: "medals", from: "game", to: 2, count: 1, reason: "prize" }),
       ],
+      turns: [turn({ index: 0, seat: 0, game: "game1", cursor: 0, reasoning: ["Banking."] })],
     });
     render(<ChatLog run={run} games={games} />);
 
@@ -160,7 +164,22 @@ describe("ChatLog", () => {
     expect(amount.classList.contains("ledger-amount")).toBe(true);
     expect(amount.classList.contains("num")).toBe(true);
     expect(screen.getByText("1 medal")).toBeTruthy();
-    // The game is the payer of the stake and the source of the medal.
+    const [money, medals] = screen.getAllByRole("listitem");
+    expect(
+      Array.from(money!.querySelector(".ledger")!.children, (cell) => cell.textContent),
+    ).toEqual(["Seat 1 · Ann", "$123.45", "The game"]);
+    expect(medals!.querySelector(".ledger")?.children).toHaveLength(3);
+    const moneyAside = money!.querySelector(".chat-entry + .chat-aside");
+    expect(moneyAside?.children[0]).toBe(
+      within(money!).getByText("banked", { selector: ".log-label" }),
+    );
+    expect(moneyAside?.children[1]).toBe(
+      within(money!).getByRole("button", { name: "Reasoning of Seat 1 · Ann" }),
+    );
+    expect(medals!.querySelector(".chat-entry + .chat-aside > .log-label")?.textContent).toBe(
+      "prize",
+    );
+    // The game receives the money and is the source of the medal.
     expect(screen.getAllByText("The game")).toHaveLength(2);
   });
 
@@ -247,10 +266,10 @@ describe("ChatLog", () => {
     fireEvent.click(block.querySelector("summary") as HTMLElement);
     expect(block.open).toBe(true);
     expect(block.querySelector("pre")?.textContent).toBe("Hmm.");
-    expect(screen.queryByText("Opens the model's reasoning for that line.")).toBeNull();
+    expect(screen.queryByText("opens the model's reasoning for that line.")).toBeNull();
   });
 
-  it("opens and closes inline attempts via a focusable native button after the hidden mark", () => {
+  it("opens and closes inline attempts via a focusable native button in the aside", () => {
     const run = runOf({
       log: [
         entry(
@@ -281,13 +300,16 @@ describe("ChatLog", () => {
     expect(toggle.getAttribute("type")).toBe("button");
     expect(toggle.getAttribute("title")).toBe(name);
     expect(row.children[0]?.getAttribute("aria-label")).toBe(HIDDEN_LABEL);
-    expect(row.children[1]).toBe(toggle);
-    expect(row.children[2]?.textContent).toContain("Let me see.");
+    expect(row.children[1]?.textContent).toContain("Let me see.");
+    expect(row.children[2]).toBe(toggle.closest(".chat-aside"));
+    expect(toggle.textContent).toBe("Reasoning ▸");
+    expect(toggle.classList.contains("log-label")).toBe(true);
+    expect(document.querySelector(".chat-legend .log-label")?.textContent).toBe(toggle.textContent);
     const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
     expect(panel?.parentElement).toBe(row);
     expect(panel?.hidden).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getAllByText("Opens the model's reasoning for that line.")).toHaveLength(1);
+    expect(screen.getAllByText("opens the model's reasoning for that line.")).toHaveLength(1);
 
     toggle.focus();
     expect(document.activeElement).toBe(toggle);
@@ -311,7 +333,7 @@ describe("ChatLog", () => {
       turns: [turn({ index: 0, seat: 2, game: "game1", cursor: 0, reasoning: ["Thinking"] })],
     });
     render(<ChatLog run={run} games={games} />);
-    expect(screen.getAllByText("Opens the model's reasoning for that line.")).toHaveLength(1);
+    expect(screen.getAllByText("opens the model's reasoning for that line.")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Reasoning of Seat 3 · Cid" }));
     expect(screen.getByText("Thinking")).toBeTruthy();
     expect(screen.queryByText(/^Attempt /)).toBeNull();
