@@ -10,6 +10,9 @@ Requires Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`. LLM players also need acces
 
 Licensed under the [MIT License](LICENSE).
 
+<img width="3816" height="2385" alt="Screenshot 2026-12-05 at 22-26-37 Money games" src="https://github.com/user-attachments/assets/d4868c92-8028-4724-8234-e0eaa5a00257" />
+
+
 ## What the project is
 
 Five seats play five games in one run. Each seat is filled by one of three kinds of player:
